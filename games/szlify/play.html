@@ -103,6 +103,150 @@ select{background:#1e1d18;color:var(--text);border:1px solid var(--line);padding
 </style>
 <div id="modal" role="dialog" aria-modal="true"></div>
 
+<!-- pw-telemetry -->
+<script>
+/* Pixel Weekly telemetry for single-file HTML games -> PostHog (EU).
+   Same rules as telemetry.gd in the Godot games:
+   - nothing is sent until the player answers Yes; "No" drops everything and stops collecting,
+   - a random install id in localStorage, a session id, game version, OS, screen size and language,
+   - an optional nickname (player_name) the player types on the consent screen,
+   - batches every ~30 s and when the page is hidden/closed; kept in localStorage while offline.
+   Usage: const T = PWTelemetry({ game: 'rigged', version: '2.0', lang: 'en', state: () => ({...}) });
+          T.track('event', {...}); T.showConsent(); T.consent (-1 not asked, 0 no, 1 yes)
+   Tests (only on localhost): ?telemetry_endpoint=http://127.0.0.1:8765/batch/&telemetry_flush=2000&telemetry_heartbeat=3000 */
+window.PWTelemetry = function (opts) {
+  const POSTHOG_KEY = 'phc_sx35SFEWAiwajRv8gJV3jHoWzckYoqm6NpQ2XxEcwwDR';
+  const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const qs = new URLSearchParams(location.search);
+  const URL_ = (LOCAL && qs.get('telemetry_endpoint')) || 'https://eu.i.posthog.com/batch/';
+  const KEY = (LOCAL && qs.get('telemetry_key')) || POSTHOG_KEY;
+  const FLUSH_MS = (LOCAL && +qs.get('telemetry_flush')) || 30000;
+  const BEAT_MS = (LOCAL && +qs.get('telemetry_heartbeat')) || 60000;
+  const MAX_QUEUE = 2000, MAX_BATCH = 100, NAME_MAX = 20;
+  const P = 'pwt_' + opts.game + '_';
+  const ls = {
+    get(k, d) { try { const v = localStorage.getItem(P + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(P + k); } catch (e) {} },
+  };
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+  const ua = navigator.userAgent;
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Other';
+  const T = {
+    consent: ls.get('consent', -1), name: ls.get('name', ''), id: ls.get('id', '') || uuid(),
+    session: uuid(), sessionN: ls.get('session_n', 0) + 1, playTime: ls.get('play_time', 0),
+    queue: ls.get('queue', []), inflight: null, t0: Date.now(), lastTick: Date.now(), ended: false,
+    pendingSettings: {}, settingsAt: 0, onChange: null,
+  };
+  if (!Array.isArray(T.queue) || T.consent === 0) T.queue = [];
+  ls.set('id', T.id); ls.set('session_n', T.sessionN);
+  const device = { $os: os, $screen_width: screen.width, $screen_height: screen.height, screen: screen.width + 'x' + screen.height,
+    lang: (navigator.language || '').slice(0, 2), locale: navigator.language || '', platform: 'web' };
+  const saveQueue = () => ls.set('queue', T.consent === 0 ? [] : T.queue.slice(-MAX_QUEUE));
+  const sessionS = () => Math.round((Date.now() - T.t0) / 1000);
+
+  T.track = function (event, props = {}) {
+    if (T.consent === 0) return;
+    const p = Object.assign({}, device, props, {
+      distinct_id: T.id, session_id: T.session, session_n: T.sessionN, game: opts.game, version: opts.version,
+      t_session: sessionS(), play_time_s: Math.round(T.playTime), $geoip_disable: true, $lib: 'pw-web-telemetry' });
+    if (T.name) p.player_name = T.name;
+    T.queue.push({ event, uuid: uuid(), properties: p, timestamp: new Date().toISOString() });
+    if (T.queue.length > MAX_QUEUE) T.queue.splice(0, T.queue.length - MAX_QUEUE);
+  };
+  T.setting = function (name, value) { T.pendingSettings[name] = value; T.settingsAt = Date.now(); };
+  const body = batch => JSON.stringify({ api_key: KEY, historical_migration: false, batch });
+  T.flush = function () {
+    if (T.inflight || !T.queue.length || T.consent !== 1 || !KEY) return;
+    const batch = T.queue.slice(0, MAX_BATCH), ids = new Set(batch.map(e => e.uuid));
+    T.inflight = ids;
+    // text/plain = a "simple" request: no CORS preflight, and it also works while the page closes
+    fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: body(batch), keepalive: true })
+      .then(r => {
+        T.inflight = null;
+        if (r.ok || r.status === 400) { T.queue = T.queue.filter(e => !ids.has(e.uuid)); saveQueue(); if (T.queue.length) setTimeout(T.flush, 0); }
+      })
+      .catch(() => { T.inflight = null; });   // offline: stays in the queue, next tick or next visit
+  };
+  function finalFlush() {
+    if (T.consent !== 1 || !KEY || !T.queue.length || navigator.onLine === false) { saveQueue(); return; }
+    const batch = T.queue.filter(e => !(T.inflight && T.inflight.has(e.uuid))).slice(0, MAX_BATCH);
+    if (!batch.length) { saveQueue(); return; }
+    const sent = navigator.sendBeacon && navigator.sendBeacon(URL_, new Blob([body(batch)], { type: 'text/plain' }));
+    if (sent) { const ids = new Set(batch.map(e => e.uuid)); T.queue = T.queue.filter(e => !ids.has(e.uuid)); }
+    saveQueue();   // not handed to the browser: they go out on the next visit
+  }
+  T.setConsent = function (yes) {
+    T.consent = yes ? 1 : 0; ls.set('consent', T.consent);
+    if (!yes) { T.queue = []; ls.del('queue'); }
+    else {
+      if (T.name) T.queue.forEach(e => { if (!e.properties.player_name) e.properties.player_name = T.name; });
+      T.track('consent_given', T.name ? { $set: { name: T.name, player_name: T.name } } : { $unset: ['name', 'player_name'] });
+      saveQueue(); T.flush();
+    }
+    if (T.onChange) T.onChange();
+  };
+
+  // ---- consent screen (DOM overlay, keys and clicks never reach the game underneath)
+  const TXT = opts.lang === 'pl'
+    ? { q: 'Wysyłać anonimowe statystyki z gry, żeby pomóc twórcy?', info: 'Tylko to, co dzieje się w grze (np. decyzje, tygodnie, awanse), wersja gry, system, rozmiar ekranu i język, z losowym identyfikatorem. Żadnych danych osobowych. Zmienisz to w każdej chwili w grze.', nick: 'Pseudonim (opcjonalnie, żeby twórca wiedział, że to ty):', ph: 'zostaw puste, żeby zostać anonimowym', yes: 'Tak', no: 'Nie' }
+    : { q: 'Send anonymous gameplay stats to help the developer?', info: 'Only what happens in the game (hands, rules, wins), the game version, OS, screen size and language, with a random ID. No personal data. You can change this anytime in the game.', nick: 'Nickname (optional, so the developer knows it\'s you):', ph: 'leave empty to stay anonymous', yes: 'Yes', no: 'No' };
+  let overlay = null;
+  T.dialogOpen = () => !!overlay;
+  T.showConsent = function () {
+    if (overlay) return;
+    const f = (opts.font || 'system-ui, sans-serif').replace(/"/g, "'"), acc = opts.accent || '#fee761';   // goes into style="..."
+    overlay = document.createElement('div');
+    overlay.id = 'pw-consent'; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.82);display:grid;place-items:center;padding:16px';
+    overlay.innerHTML = `<div style="max-width:560px;width:100%;background:#16131c;border:3px solid ${acc};color:#eee;font:15px/1.5 ${f};padding:22px 24px;box-sizing:border-box">
+      <div style="font-size:21px;font-weight:700;text-align:center;margin:0 0 10px">${TXT.q}</div>
+      <p style="margin:0 0 12px;color:#bbb">${TXT.info}</p>
+      <label style="display:block;margin:0 0 6px">${TXT.nick}</label>
+      <input maxlength="${NAME_MAX}" autocomplete="off" spellcheck="false" placeholder="${TXT.ph}" style="width:100%;box-sizing:border-box;font:16px ${f};padding:8px 10px;background:#0d0b10;color:#fff;border:2px solid #555;outline:none">
+      <div style="display:flex;gap:16px;justify-content:center;margin-top:16px">
+        <button data-a="1" style="min-width:140px;min-height:46px;font:700 18px ${f};background:${acc};color:#111;border:0;cursor:pointer">${TXT.yes}</button>
+        <button data-a="0" style="min-width:140px;min-height:46px;font:700 18px ${f};background:#2a2630;color:#eee;border:2px solid #555;cursor:pointer">${TXT.no}</button>
+      </div></div>`;
+    const inp = overlay.querySelector('input'); inp.value = T.name;
+    const answer = yes => {
+      if (yes) { T.name = [...inp.value.trim()].filter(c => c.charCodeAt(0) >= 32).join('').slice(0, NAME_MAX); ls.set('name', T.name); }
+      overlay.remove(); overlay = null; T.setConsent(yes);
+    };
+    overlay.addEventListener('click', e => { const b = e.target.closest('button'); if (b) answer(b.dataset.a === '1'); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') answer(true); });
+    ['keydown', 'keyup', 'keypress'].forEach(t => overlay.addEventListener(t, e => e.stopPropagation()));
+    document.body.appendChild(overlay);
+    setTimeout(() => inp.focus(), 0);
+  };
+  // stop game shortcuts while the dialog is open, even if focus is elsewhere
+  addEventListener('keydown', e => { if (overlay && !overlay.contains(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+
+  // ---- timers and page lifecycle
+  setInterval(() => {
+    const now = Date.now();
+    if (document.visibilityState === 'visible') T.playTime += (now - T.lastTick) / 1000;
+    T.lastTick = now;
+    if (Object.keys(T.pendingSettings).length && now - T.settingsAt > 1500) { T.track('settings_changed', T.pendingSettings); T.pendingSettings = {}; }
+  }, 1000);
+  setInterval(() => { if (document.visibilityState === 'visible') T.track('heartbeat', opts.state ? opts.state() : {}); }, BEAT_MS);
+  setInterval(() => { ls.set('play_time', Math.round(T.playTime)); saveQueue(); T.flush(); }, FLUSH_MS);
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { ls.set('play_time', Math.round(T.playTime)); finalFlush(); } });
+  addEventListener('pagehide', () => {
+    if (T.ended) return; T.ended = true;
+    if (Object.keys(T.pendingSettings).length) { T.track('settings_changed', T.pendingSettings); T.pendingSettings = {}; }
+    T.track('session_end', Object.assign({ duration_s: sessionS() }, opts.state ? opts.state() : {}));
+    ls.set('play_time', Math.round(T.playTime)); finalFlush();
+  });
+
+  T.track('game_open', { first_open: T.sessionN === 1, $set: Object.assign({}, device) });
+  if (T.consent === -1) {
+    if (document.body) setTimeout(T.showConsent, 0); else addEventListener('DOMContentLoaded', () => T.showConsent());
+  }
+  return T;
+};
+</script>
+<!-- /pw-telemetry -->
 <script>
 {
 // =====================================================================
@@ -111,6 +255,11 @@ select{background:#1e1d18;color:var(--text);border:1px solid var(--line);padding
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { const v = localStorage.getItem('szlify_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('szlify_' + k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem('szlify_' + k); } catch (e) {} } };
+
+// anonymous stats (opt-in, see the consent screen): the shared Pixel Weekly module above
+const TM = PWTelemetry({ game: 'szlify', version: '1.0', lang: 'pl', font: '"IBM Plex Sans", system-ui, sans-serif', accent: '#b8a76a',
+  state: () => (S ? { week: S.week, rank: S.rank, money: S.money, debt: S.debt, health: Math.round(S.health), stress: Math.round(S.stress), tab: S.tab, ended: !!S.ended } : {}) });
+TM.onChange = () => { if (S) nav(); };
 
 // ---- seeded rng (kept in the save, so a reload does not reroll outcomes)
 function rnd() { let t = (S.rng += 0x6D2B79F5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -161,6 +310,7 @@ function newGame() {
   addMail({ type: 'List', from: 'Tadek Kurek', title: 'Słuchaj, młody', body: 'Ja tu już pół roku. Rada: z Bratkiem nie dyskutuj, kwatermistrzowi nie wierz, a z tymi dwoma, co też chcą belki, lepiej się kumpluj. Wroga trzyma się blisko.' });
   log('Zaczynasz służbę jako szeregowy.');
   save();
+  TM.track('new_game', {});
 }
 const P = id => S.people.find(p => p.id === id);
 const byName = n => S.people.find(p => p.name === n);
@@ -447,7 +597,7 @@ const EVENTS = [
 function canEnd() { return !S.inbox.some(m => m.choices && !m.done) && !S.ended; }
 function endWeek() {
   if (!canEnd()) return;
-  const L = loc(), out = [];
+  const L = loc(), out = [], planned = S.plan.map(a => a.id);
   // actions
   for (const a of S.plan) {
     const A = ACTIONS.find(x => x.id === a.id);
@@ -482,6 +632,8 @@ function endWeek() {
     if (r.ally) r.info = Math.min(r.info + 1, 6);
   }
   out.forEach(t => log(t));
+  TM.track('week_end', { week: S.week, loc: L, rank: S.rank, money: S.money, debt: S.debt, health: Math.round(S.health), stress: Math.round(S.stress),
+    merit: S.merit, discipline: S.discipline, actions: planned, actions_n: planned.length });
   // endings
   if (S.health <= 0) return finish('dead');
   if (S.discipline >= 5) return finish('court');
@@ -535,7 +687,7 @@ function board() {
     text = `Komisja awansuje cię na stopień: ${RANKS[S.rank]}.`;
     // a beaten rival who hated you stays a problem; one who liked you remembers it
     cands.forEach(r => { adj(r, r.ally ? 5 : -10); });
-    if (S.rank >= 9) { log(text); S.lastBoard = { rows, text, win: true }; finish('major'); return; }
+    if (S.rank >= 9) { log(text); S.lastBoard = { rows, text, win: true }; TM.track('promotion_board', { week: S.week, won: true, rank: S.rank, blocked, candidates: rows.length }); finish('major'); return; }
     // the old sergeant now answers to you, or nearly
     S.people.forEach(p => { if (p.role === 'przełożony' && p.rank <= S.rank) { p.role = 'podwładny'; } });
     // new rivals at your new rank
@@ -552,6 +704,7 @@ function board() {
   log(text);
   S.lastBoard = { rows, text, win: win.who === 'me' };
   S.boards.push({ w: S.week, win: win.who === 'me', rank: S.rank });
+  TM.track('promotion_board', { week: S.week, won: win.who === 'me', rank: S.rank, blocked, candidates: rows.length });
   S.pendingBoard = true;
 }
 
@@ -565,6 +718,8 @@ function finish(kind) {
   }[kind];
   S.ended = { kind, title: T[0], text: T[1], week: S.week, rank: S.rank };
   store.set('best', Math.max(store.get('best', 0), S.rank));
+  TM.track('game_end', { result: kind, week: S.week, rank: S.rank, rank_name: RANKS[S.rank], boards: S.boards.length, boards_won: S.boards.filter(b => b.win).length, breakdowns: S.breakdowns });
+  TM.flush();
   save(); render();
 }
 
@@ -586,7 +741,8 @@ function header() {
 const TABS = [['inbox', 'Skrzynka'], ['plan', 'Plan tygodnia'], ['people', 'Ludzie'], ['me', 'Ja'], ['career', 'Kariera'], ['money', 'Finanse'], ['log', 'Dziennik']];
 function nav() {
   const open = S.inbox.filter(m => m.choices && !m.done).length;
-  $('nav').innerHTML = TABS.map(([id, n]) => `<button class="${S.tab === id ? 'on' : ''}" data-tab="${id}">${n}${id === 'inbox' && open && !S.ended ? ` <span class="cnt">${open}</span>` : id === 'plan' ? ` <span class="num" style="color:var(--dim)">${S.plan.length}/3</span>` : ''}</button>`).join('');
+  $('nav').innerHTML = TABS.map(([id, n]) => `<button class="${S.tab === id ? 'on' : ''}" data-tab="${id}">${n}${id === 'inbox' && open && !S.ended ? ` <span class="cnt">${open}</span>` : id === 'plan' ? ` <span class="num" style="color:var(--dim)">${S.plan.length}/3</span>` : ''}</button>`).join('')
+    + `<button data-act="stats" style="margin-top:18px;font-size:13px">Statystyki <span>${TM.consent === 1 ? 'wł.' : 'wył.'}</span></button>`;
 }
 function footer() {
   const open = S.inbox.filter(m => m.choices && !m.done).length;
@@ -631,6 +787,7 @@ function choose(mid, i, frozen) {
   let res = fx ? fx.call(m) : 'Sprawa załatwiona.';
   if (frozen) res = 'Zamarłeś. Ktoś zdecydował za ciebie. ' + res;
   m.done = true; m.result = res; S.stress = clamp(S.stress, 0, 100);
+  TM.track('choice', { event: m.evt || m.type, title: m.title, choice: i, choice_text: c.t, cost: c.cost || 0, frozen: !!frozen, week: S.week, rank: S.rank });
   log(`<b>${esc(m.title)}</b>: ${esc(res)}`);
   if (S.health <= 0) return finish('dead');
   if (S.discipline >= 5) return finish('court');
@@ -750,6 +907,7 @@ document.addEventListener('click', e => {
   const a = t.dataset.act;
   if (a === 'end') endWeek();
   if (a === 'close') closeModal();
+  if (a === 'stats') { if (TM.consent === 1) TM.setConsent(false); else TM.showConsent(); }
   if (a === 'new') { closeModal(); newGame(); S.tab = 'inbox'; render(); }
   if (a === 'copy') { const s = `SZLIFY: ${S.ended.title}. Stopień: ${RANKS[S.ended.rank]}, ${S.ended.week} tygodni wojny.`; navigator.clipboard.writeText(s).then(() => { t.textContent = 'Skopiowano!'; }, () => { t.textContent = s; }); }
 });
