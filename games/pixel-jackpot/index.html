@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Jackpot – play free in your browser</title>
+<meta name="description" content="A one-armed bandit in a Polish bar, 1994. HOLD reels, NUDGE them into place, pay the Boss every round and build your own reel strips tile by tile. Survive 10 rounds.">
+<meta property="og:title" content="Pixel Jackpot">
+<meta property="og:description" content="A one-armed bandit in a Polish bar, 1994. HOLD reels, NUDGE them into place, pay the Boss every round and build your own reel strips tile by tile. Survive 10 rounds.">
+<meta property="og:image" content="../../assets/jackpot.jpg">
+<link rel="icon" href="index.icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#000;color:#e8e8e8;font:16px/1.55 Inter,system-ui,sans-serif}
+a{color:#fff}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 20px;background:#000;border-bottom:1px solid #1e1e1e}
+.bar a.back{font:500 15px Inter,sans-serif;color:#8a8a8a;text-decoration:none}.bar a.back:hover{color:#fff}
+.bar h1{margin:0;font:700 24px "Pixelify Sans",monospace;color:#fff}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:3px solid #fff;font:700 16px "Pixelify Sans",monospace;color:#000;text-decoration:none;background:#fff;cursor:pointer}
+.btn:hover,.btn:focus-visible{background:#000;color:#fff;outline:none}
+.btn.alt,.btn.green{background:transparent;color:#fff;border-color:#555}.btn.alt:hover,.btn.green:hover{border-color:#fff}
+.stage{max-width:1240px;margin:18px auto;padding:0 16px}
+.frame{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:4px solid #262626;box-shadow:8px 8px 0 #1c1c1c}
+.frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.info{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:22px;margin-top:22px}
+.info p{color:#9a9a9a;margin:0 0 10px}
+.btns{display:flex;gap:12px;flex-wrap:wrap;align-content:flex-start}
+kbd{font:600 13px Inter,sans-serif;background:#1a1a1a;border:2px solid #333;padding:0 6px;color:#fff}
+@media(max-width:760px){.info{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="back" href="../../">&larr; all games</a>
+  <h1>Pixel Jackpot</h1>
+  <button class="btn alt" id="fs" type="button">Fullscreen</button>
+</div>
+<div class="stage">
+  <div class="frame"><iframe id="game" src="play.html" title="Pixel Jackpot" allow="fullscreen; autoplay; gamepad"></iframe></div>
+  <div class="info">
+    <div><p>A one-armed bandit in a Polish bar, 1994. HOLD reels, NUDGE them into place, pay the Boss every round and build your own reel strips tile by tile. Survive 10 rounds.</p><p>Controls: <kbd>Space</kbd> spins and collects. <kbd>1</kbd>–<kbd>5</kbd> hold a reel before a spin or nudge it after. In the shop, click a tile on your reels to place what you bought.</p><p>The first load is about 40 MB; after that it starts quickly. Click the game once to turn on sound.</p></div>
+    <div class="btns">
+      <button class="btn green" id="share" type="button">Copy link</button>
+      <!-- after your Steam page exists, add: <a class="btn alt" href="https://store.steampowered.com/app/YOUR_APP_ID">Wishlist on Steam</a> -->
+    </div>
+  </div>
+</div>
+<script>
+{
+const f = document.getElementById('game');
+document.getElementById('fs').addEventListener('click', () => { const r = f.requestFullscreen || f.webkitRequestFullscreen; if (r) r.call(f); f.focus(); });
+document.getElementById('share').addEventListener('click', async e => { try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Copied!'; } catch (err) { e.target.textContent = location.href; } });
+f.addEventListener('load', () => f.focus());
+}
+</script>
+</body>
+</html>
