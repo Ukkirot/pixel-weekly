@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Szlify</title>
+<meta name="claude:search" content="Szlify is a text-based military career management game set in a fictional First World War, in the style of Football Manager. You are a new recruit trying to climb from private to major: keep friends close and rivals closer, trade favours, manage money and debt, judge risky orders from uncertain estimates and keep your stress in check before each promotion board. Polish-language, paper-and-typewriter look.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1c1b16;--panel:#26241d;--line:#3a372b;--paper:#ebe2c8;--paper2:#ddd2b3;--ink:#2a271f;--text:#e9e4d4;--dim:#a39c86;--khaki:#b8a76a;--red:#b4493a;--green:#7f9a5a;--blue:#7d97a8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+button,select{font:inherit}
+.num{font-family:"IBM Plex Mono",monospace}
+.doc{font-family:"Special Elite","Courier New",monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{display:grid;grid-template-columns:200px minmax(0,1fr);grid-template-rows:auto 1fr auto;min-height:100vh}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:10px 18px;background:#141310;border-bottom:1px solid var(--line)}
+.logo{font:400 26px "Special Elite",monospace;color:var(--khaki);letter-spacing:1px}
+.hstat{display:flex;flex-direction:column;line-height:1.2}
+.hstat small{color:var(--dim);font-size:12px}
+.hstat b{font-weight:600}
+.bar{width:110px;height:8px;background:#38352a;margin-top:4px}
+.bar i{display:block;height:100%}
+nav{background:#181712;border-right:1px solid var(--line);padding:12px 0}
+nav button{display:flex;justify-content:space-between;width:100%;text-align:left;background:none;border:0;color:var(--dim);padding:10px 18px;cursor:pointer;border-left:3px solid transparent}
+nav button:hover,nav button:focus-visible{color:var(--text);outline:none;background:#211f19}
+nav button.on{color:var(--text);border-left-color:var(--khaki);background:#24221b}
+nav .cnt{background:var(--red);color:#fff;border-radius:9px;padding:0 7px;font-size:12px}
+main{padding:20px 24px 30px;overflow:auto}
+footer{grid-column:1/-1;position:sticky;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 18px;background:#141310;border-top:1px solid var(--line)}
+.btn{background:var(--khaki);color:#1b1a14;border:0;padding:0 18px;min-height:44px;font-weight:700;cursor:pointer}
+.btn:hover,.btn:focus-visible{background:#d1c083;outline:2px solid #fff3}
+.btn:disabled{background:#4b4737;color:#8d8770;cursor:not-allowed}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--text);font-weight:500}
+.btn.ghost:hover{border-color:var(--khaki)}
+.btn.red{background:var(--red);color:#fff}
+@media(max-width:760px){#app{grid-template-columns:1fr}nav{display:flex;overflow-x:auto;padding:0;border-right:0;border-bottom:1px solid var(--line)}nav button{width:auto;white-space:nowrap;border-left:0;border-bottom:3px solid transparent;gap:6px}nav button.on{border-bottom-color:var(--khaki)}main{padding:16px}}
+h2{font:600 22px/1.15 "IBM Plex Sans",sans-serif;margin:0 0 4px}
+.lead{color:var(--dim);margin:0 0 18px}
+</style>
+<div id="app">
+  <header id="hdr"></header>
+  <nav id="nav"></nav>
+  <main id="main"></main>
+  <footer id="ftr"></footer>
+</div>
+
+<style>
+.cards{display:grid;gap:14px}
+.paper{background:var(--paper);color:var(--ink);padding:16px 18px 14px;box-shadow:3px 3px 0 #0006;position:relative}
+.paper .meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#6d6550;margin-bottom:6px;font-family:"IBM Plex Sans",sans-serif}
+.paper h3{margin:0 0 8px;font:400 19px/1.25 "Special Elite",monospace}
+.paper p{margin:0 0 10px;font-family:"Special Elite",monospace;font-size:15px;line-height:1.55}
+.paper .choices{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.paper .choices button{text-align:left;background:var(--paper2);border:1px solid #b6aa86;color:var(--ink);padding:9px 12px;cursor:pointer;min-height:44px;font-family:"IBM Plex Sans",sans-serif}
+.paper .choices button:hover,.paper .choices button:focus-visible{background:#cfc29d;outline:none}
+.paper .choices small{display:block;color:#6d6550}
+.paper .result{border-top:1px dashed #a99d7a;padding-top:8px;margin-top:6px;font-family:"IBM Plex Sans",sans-serif;color:#4a4434}
+.stamp{position:absolute;right:16px;top:34px;font:400 14px "Special Elite",monospace;color:var(--red);border:2px solid var(--red);padding:0 6px;transform:rotate(-6deg);opacity:.8}
+.timer{height:5px;background:#c9bd98;margin:4px 0 6px}.timer i{display:block;height:100%;background:var(--red);transition:width .2s linear}
+.tag{display:inline-block;font-size:12px;padding:0 6px;border:1px solid var(--line);color:var(--dim);margin-right:4px}
+</style>
+
+<style>
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:13px}
+tr.me td{background:#2e2b21}
+.rel{display:inline-flex;align-items:center;gap:8px}
+.relbar{width:90px;height:8px;background:#38352a;position:relative}
+.relbar i{position:absolute;top:0;bottom:0}
+.relbar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#6d6750}
+.range{position:relative;width:140px;height:10px;background:#38352a}
+.range i{position:absolute;top:0;bottom:0;background:var(--khaki);opacity:.75}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.box{background:var(--panel);border:1px solid var(--line);padding:14px 16px}
+.box h4{margin:0 0 10px;font-size:13px;color:var(--dim);font-weight:500}
+.scroll{overflow-x:auto}
+.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.act{background:var(--panel);border:1px solid var(--line);padding:10px 12px;cursor:pointer;text-align:left;color:var(--text);min-height:44px}
+.act:hover,.act:focus-visible{border-color:var(--khaki);outline:none}
+.act b{display:block}.act small{color:var(--dim)}
+.slots{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 18px}
+.slot{flex:1 1 200px;border:1px dashed var(--line);padding:10px 12px;min-height:58px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.slot.full{border-style:solid;border-color:var(--khaki);background:#2a281f}
+.slot button{background:none;border:0;color:var(--dim);cursor:pointer;font-size:18px;min-width:32px;min-height:32px}
+select{background:#1e1d18;color:var(--text);border:1px solid var(--line);padding:6px 8px;min-height:36px}
+.log li{margin-bottom:6px;color:var(--dim)}.log b{color:var(--text)}
+#modal{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:16px;z-index:9}
+#modal.on{display:grid}
+#modal .paper{max-width:640px;width:100%;max-height:90vh;overflow:auto}
+.ladder{display:flex;flex-direction:column-reverse;gap:4px}
+.ladder div{padding:4px 10px;border-left:3px solid var(--line);color:var(--dim)}
+.ladder div.now{border-left-color:var(--khaki);color:var(--text);background:#2a281f}
+.ladder div.done{color:#7b765f}
+</style>
+<div id="modal" role="dialog" aria-modal="true"></div>
+
+<script>
+{
+// =====================================================================
+// SZLIFY - a grounded WW1 career manager. You only see what you are told.
+// =====================================================================
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem('szlify_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('szlify_' + k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem('szlify_' + k); } catch (e) {} } };
+
+// ---- seeded rng (kept in the save, so a reload does not reroll outcomes)
+function rnd() { let t = (S.rng += 0x6D2B79F5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+const rint = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+const pick = a => a[Math.floor(rnd() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const gauss = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+
+// ---- world data
+const RANKS = ['Szeregowy', 'Starszy szeregowy', 'Kapral', 'Plutonowy', 'Sierżant', 'Chorąży', 'Podporucznik', 'Porucznik', 'Kapitan', 'Major'];
+const PAY = [3, 4, 5, 6, 8, 10, 15, 19, 25, 34];
+const STATS = { strz: 'Strzelectwo', takt: 'Taktyka', przyw: 'Przywództwo', kond: 'Kondycja', ogl: 'Ogłada' };
+const LOCS = { front: 'Front – odcinek pod Wierzbną', odwod: 'Odwód – zrujnowany folwark', tyl: 'Tyły – koszary w Ostrawie' };
+const CYCLE = ['front', 'front', 'front', 'odwod', 'odwod', 'tyl'];
+const FIRST = ['Jan', 'Feliks', 'Stanisław', 'Józef', 'Wiktor', 'Kazimierz', 'Leon', 'Antoni', 'Bronisław', 'Ignacy', 'Roman', 'Edward', 'Marian', 'Witold', 'Zenon'];
+const LAST = ['Mróz', 'Ostrowski', 'Kalina', 'Wrzos', 'Bielak', 'Sowa', 'Krakowiak', 'Lisiecki', 'Jaworski', 'Grabowski', 'Kurek', 'Zając', 'Dąbek', 'Rybka', 'Stelmach', 'Ptasznik'];
+const TRAITS = { ambition: ['ambitny', 'bez ambicji'], greed: ['chciwy', 'obojętny na pieniądze'], loyalty: ['lojalny', 'nielojalny'], temper: ['porywczy', 'opanowany'] };
+const SECRETS = ['handluje racjami na czarnym rynku', 'pije na warcie', 'ma długi u lichwiarza w Ostrawie', 'sfałszował raport z patrolu', 'pisze listy do żony porucznika', 'ukrywa ranę, żeby nie trafić do lazaretu'];
+
+let S = null;
+const name = () => pick(FIRST) + ' ' + pick(LAST);
+function person(o) {
+  return Object.assign({ id: 'p' + Math.floor(rnd() * 1e9), rel: rint(-5, 10), trust: 0, owe: 0, known: {}, info: 0, alive: true,
+    traits: { ambition: rnd(), greed: rnd(), loyalty: rnd(), temper: rnd() },
+    secret: rnd() < 0.7 ? { text: pick(SECRETS), known: false } : null }, o);
+}
+function newRival(rank) {
+  const r = person({ name: name(), role: 'rywal', rank, rival: true, merit: rint(0, 8),
+    stats: { strz: rint(25, 60) + rank * 4, takt: rint(20, 55) + rank * 4, przyw: rint(20, 55) + rank * 4, kond: rint(30, 65), ogl: rint(20, 60) + rank * 3 }, officerRel: rint(-5, 15) + rank * 3 });
+  r.traits.ambition = 0.5 + rnd() * 0.5;
+  return r;
+}
+function newGame() {
+  S = { rng: (Date.now() ^ (Math.random() * 1e9)) >>> 0, week: 1, rank: 0, money: 12, debt: 0, health: 100, stress: 20, merit: 0, discipline: 0, breakdowns: 0,
+    stats: {}, know: {}, plan: [], inbox: [], log: [], ended: null, school: false, boards: [], tab: 'inbox', seen: {}, flags: {} };
+  for (const k in STATS) { S.stats[k] = rint(22, 48); S.know[k] = 30; } // know = width of what you believe about yourself
+  S.people = [
+    person({ name: 'Sierżant Bratek', role: 'przełożony', rank: 4, rel: 0, traits: { ambition: 0.3, greed: 0.6, loyalty: 0.7, temper: 0.8 } }),
+    person({ name: 'Porucznik von Harn', role: 'przełożony', rank: 7, rel: -5, traits: { ambition: 0.8, greed: 0.3, loyalty: 0.4, temper: 0.4 } }),
+    person({ name: 'Kapitan Wolski', role: 'przełożony', rank: 8, rel: 0, traits: { ambition: 0.5, greed: 0.2, loyalty: 0.8, temper: 0.3 } }),
+    person({ name: 'Tadek Kurek', role: 'kolega', rank: 0, rel: 25, traits: { ambition: 0.2, greed: 0.3, loyalty: 0.85, temper: 0.3 } }),
+    person({ name: 'Stach Lisiecki', role: 'kolega', rank: 0, rel: 10, traits: { ambition: 0.3, greed: 0.8, loyalty: 0.4, temper: 0.6 } }),
+    person({ name: 'Kwatermistrz Lewin', role: 'kwatermistrz', rank: 5, rel: 0, traits: { ambition: 0.4, greed: 0.95, loyalty: 0.3, temper: 0.2 } }),
+    newRival(0), newRival(0),
+  ];
+  S.player = name().split(' ')[1];
+  addMail({ type: 'Rozkaz', from: 'Kapitan Wolski', title: 'Przydział', body: `Szeregowy ${S.player}. Zostajecie przydzieleni do 3. kompanii 12. Pułku Strzelców. Komisja awansowa zbiera się co sześć tygodni, w tygodniu na tyłach. Na awans zasługuje się zasługami na froncie i opinią przełożonych. Rozejść się.` });
+  addMail({ type: 'List', from: 'Tadek Kurek', title: 'Słuchaj, młody', body: 'Ja tu już pół roku. Rada: z Bratkiem nie dyskutuj, kwatermistrzowi nie wierz, a z tymi dwoma, co też chcą belki, lepiej się kumpluj. Wroga trzyma się blisko.' });
+  log('Zaczynasz służbę jako szeregowy.');
+  save();
+}
+const P = id => S.people.find(p => p.id === id);
+const byName = n => S.people.find(p => p.name === n);
+const rivals = () => S.people.filter(p => p.rival && p.alive);
+const debtors = () => S.people.filter(p => p.alive && p.lent > 0);
+function repayFrom(p, amount, cash) { const a = Math.min(amount, p.lent || 0); p.lent = (p.lent || 0) - a; S.money += cash == null ? a : cash; }
+function addComrade() { const p = person({ name: name(), role: 'kolega', rank: Math.max(0, S.rank - 1), rel: rint(0, 15) }); S.people.push(p); return p; }
+function comrade() { const c = S.people.filter(p => p.role === 'kolega' && p.alive); return c.length ? pick(c) : addComrade(); }
+const superiors = () => S.people.filter(p => p.alive && !p.rival && p.rank > S.rank && p.role !== 'kwatermistrz');
+const loc = () => CYCLE[(S.week - 1) % CYCLE.length];
+function log(t) { S.log.unshift({ w: S.week, t }); S.log = S.log.slice(0, 120); }
+function addMail(m) {
+  const saved = Object.assign({ id: 'm' + Math.floor(rnd() * 1e9), week: S.week, done: false }, m);
+  if (m.choices) { EVENT_FX[saved.id] = m.choices.map(c => c.fx); saved.choices = m.choices.map(c => ({ t: c.t, s: c.s, cost: c.cost })); }
+  S.inbox.unshift(saved); S.inbox = S.inbox.slice(0, 60);
+}
+// choice functions cannot be saved as JSON: they are kept in memory by mail id
+const EVENT_FX = {};
+const SKILLW = [[20, 'fatalny'], [33, 'słaby'], [46, 'przeciętny'], [60, 'dobry'], [74, 'bardzo dobry'], [88, 'wybitny'], [101, 'wyśmienity']];
+function skillWord(v) { for (const [t, w] of SKILLW) if (v < t) return w; return 'wyśmienity'; }
+function skillSpan(lo, hi) { const a = skillWord(lo), b = skillWord(hi); return a === b ? a : `${a} – ${b}`; }
+function oddsWord(p) { return p < 15 ? 'prawie pewna porażka' : p < 30 ? 'marne szanse' : p < 45 ? 'raczej nie wyjdzie' : p < 56 ? 'pół na pół' : p < 70 ? 'raczej się uda' : p < 85 ? 'duże szanse' : 'prawie pewne'; }
+function meritWord(m) { return m < 4 ? 'prawie żadnych zasług' : m < 10 ? 'trochę zasług' : m < 18 ? 'sporo zasług' : 'mnóstwo zasług'; }
+function relWord(v) { return v >= 60 ? 'zaufany' : v >= 30 ? 'przyjazny' : v >= 10 ? 'życzliwy' : v > -10 ? 'neutralny' : v > -30 ? 'chłodny' : v > -60 ? 'wrogi' : 'nienawidzi cię'; }
+function adj(p, d) { if (!p) return; p.rel = clamp(p.rel + d, -100, 100); }
+function stressMul() { return 1 + Math.max(0, S.stress - 50) / 60; } // stress makes everything shakier
+
+// ---- uncertainty: what you THINK the odds are
+function estimate(trueP) {
+  const err = (100 - S.stats.takt) / 4 + S.stress / 6;
+  const shown = clamp(Math.round(trueP * 100 + gauss() * err), 1, 99);
+  return { shown, lo: clamp(shown - Math.round(err), 1, 99), hi: clamp(shown + Math.round(err), 1, 99) };
+}
+function oddsText(p) { const e = estimate(p); const sure = e.hi - e.lo < 22; return `szacujesz: ${oddsWord(e.shown)}${sure ? '' : oddsWord(e.lo) === oddsWord(e.hi) ? '' : ' (ale trudno ocenić)'}`; }
+function hurt(min, max, why) {
+  const kond = S.stats.kond / 100, d = Math.round((min + rnd() * (max - min)) * (1.15 - kond * 0.5));
+  S.health = clamp(S.health - d, 0, 100); S.stress = clamp(S.stress + d / 2, 0, 100);
+  log(`Rana (${why}): −${d} zdrowia.`); return d;
+}
+function gain(stat, v) { S.stats[stat] = clamp(S.stats[stat] + v, 0, 100); }
+
+// =====================================================================
+// WEEKLY ACTIONS (3 per week)
+// =====================================================================
+const ACTIONS = [
+  { id: 'train', name: 'Ćwiczenia', desc: 'Umiejętność +, Stres +', opt: 'stat', run(o) { const g = rint(2, 4) + (S.stress > 70 ? -1 : 0); gain(o, g); S.stress += 4; return `Ćwiczysz ${STATS[o].toLowerCase()}. Czujesz, że idzie ci lepiej.`; } },
+  { id: 'rest', name: 'Odpoczynek', desc: 'Stres −−, Zdrowie +', run() { S.stress -= 12; S.health = clamp(S.health + 6, 0, 100); return 'Śpisz, ile się da.'; } },
+  { id: 'letter', name: 'List do domu', desc: '−1 marka, Stres −', cost: 1, run() { S.stress -= 8; return 'Piszesz do matki. Kłamiesz, że jest spokojnie.'; } },
+  { id: 'time', name: 'Czas z kimś', desc: 'Relacja +, może wyjść coś o tej osobie', opt: 'person', run(o) { const p = P(o); const d = rint(4, 9) + Math.round(S.stats.ogl / 25); adj(p, d); p.info++; return revealSomething(p, `Spędzasz wieczór z ${p.name}.`); } },
+  { id: 'gift', name: 'Prezent', desc: '−5 marek, Relacja ++ (u chciwych więcej)', cost: 5, opt: 'person', run(o) { const p = P(o); const d = Math.round(6 + p.traits.greed * 16); adj(p, d); return `${p.name} przyjmuje papierosy i flaszkę. ${p.traits.greed > 0.6 ? 'Widać, że go to ucieszyło bardziej, niż chciał pokazać.' : 'Grzecznie dziękuje.'}`; } },
+  { id: 'feedback', name: 'Poproś o opinię', desc: 'Wiedza o sobie +, Relacja ±', opt: 'superior', run(o) { const p = P(o); for (const k in S.know) S.know[k] = Math.max(6, S.know[k] - (p.rel > 10 ? 12 : 7)); adj(p, p.traits.ambition > 0.6 ? -2 : 2); return `${p.name} mówi ci bez ogródek, co o tobie sądzi. Wiesz o sobie trochę więcej.`; } },
+  { id: 'ask', name: 'Wypytaj o rywala', desc: 'Wiedza o rywalu +, ryzyko: Relacja −', opt: 'rival', run(o) { const r = P(o); r.info += 2; let t = `Wypytujesz ludzi o ${r.name}.`; if (r.secret && !r.secret.known && rnd() < 0.35) { r.secret.known = true; t += ` Ktoś szepcze: podobno ${r.secret.text}.`; } if (rnd() < 0.2) { adj(r, -8); t += ' Niestety, doszło to do niego.'; } return t; } },
+  { id: 'rumor', name: 'Rozpuść plotkę', desc: 'Rywal u oficerów −−, ryzyko: Oficerowie −, Nagana +', opt: 'rival', run(o) { const r = P(o); const caught = rnd() < 0.25 + (r.secret && r.secret.known ? -0.1 : 0.05) + (S.stress / 400); if (caught) { adj(r, -25); superiors().forEach(p => adj(p, -6)); S.discipline += 0.5; return `Plotka o ${r.name} wróciła do ciebie jak bumerang. Oficerowie nie lubią intryg.`; } r.officerRel -= rint(6, 12) + (r.secret && r.secret.known ? 6 : 0); return `Rzucasz przy kantynie kilka zdań o ${r.name}. Widzisz, jak sierżant marszczy brwi.`; } },
+  { id: 'cards', name: 'Karty w ziemiance', desc: '−5 marek, może Pieniądze +8–16 marek, Koledzy +', cost: 5, run() { const p = clamp(0.42 + (S.stats.ogl - 40) / 300 - S.stress / 500, 0.2, 0.6); const win = rnd() < p; rivals().concat(S.people.filter(x => x.role === 'kolega')).forEach(x => adj(x, 2)); if (win) { const g = rint(8, 16); S.money += g; return `Wygrywasz ${g} marek. Stach patrzy na ciebie dziwnie.`; } return 'Przegrywasz stawkę. Przynajmniej było wesoło.'; } },
+  { id: 'loan', name: 'Pożyczka u kwatermistrza', desc: 'Pieniądze +20 marek, Dług +, Stres +', run() { S.money += 20; S.debt += 20; adj(byName('Kwatermistrz Lewin'), 3); return 'Lewin odlicza banknoty powoli, uśmiechając się. „Na procent, ma się rozumieć.”'; } },
+  { id: 'repay', name: 'Spłać dług', desc: 'Pieniądze −20 marek, Dług −', run() { const a = Math.min(20, S.debt, S.money); S.money -= a; S.debt -= a; adj(byName('Kwatermistrz Lewin'), 1); return `Oddajesz ${a} marek Lewinowi.`; } },
+  { id: 'collect', name: 'Upomnij się o dług', desc: 'Pieniądze + (może), Relacja −', opt: 'debtor', run(o) { const p = P(o); if (!p || !p.lent) return 'Nikt nie jest ci nic winien.'; const ch = 0.25 + p.traits.loyalty * 0.4 + p.rel / 250 + S.stats.przyw / 400; if (rnd() < ch) { const a = p.rel > 25 || rnd() < 0.4 ? p.lent : Math.ceil(p.lent / 2); repayFrom(p, a); adj(p, -3); return `${p.name} wzdycha i oddaje ${a} marek${p.lent ? `. Reszta (${p.lent}) później, obiecuje.` : '. Kwita.'}`; } adj(p, p.traits.temper > 0.6 ? -12 : -5); return p.traits.temper > 0.6 ? `${p.name} wybucha: „Oddam, jak będę miał! Odczep się!”` : `${p.name} rozkłada ręce. „W przyszłym tygodniu, słowo.”`; } },
+  { id: 'volunteer', name: 'Ochotnik na patrol', desc: 'Zasługi ++, ryzyko: Zdrowie −−', front: true, run() { const pr = clamp(0.62 + S.stats.takt / 250 + S.stats.kond / 300 - S.stress / 400, 0.3, 0.9); if (rnd() < pr) { const m = rint(4, 7); S.merit += m; S.stress += 6; return `Patrol udany. Przynosicie jeńca. Zasługi +${m}.`; } hurt(10, 35, 'patrol'); S.merit += 1; return 'Patrol wpada pod ogień. Wracasz z raną.'; } },
+];
+function revealSomething(p, base) {
+  const unknown = Object.keys(p.traits).filter(k => !p.known[k]);
+  if (unknown.length && rnd() < 0.6) { const k = pick(unknown); p.known[k] = true; return base + ` Wychodzi na to, że jest ${p.traits[k] > 0.5 ? TRAITS[k][0] : TRAITS[k][1]}.`; }
+  if (p.secret && !p.secret.known && p.rel > 25 && rnd() < 0.3) { p.secret.known = true; return base + ` Po kilku kieliszkach wyznaje, że ${p.secret.text}.`; }
+  return base + ' Rozmowa o niczym, ale miło.';
+}
+
+// =====================================================================
+// EVENTS (inbox items that need a decision)
+// =====================================================================
+const EVENTS = [
+  { id: 'rumorAbout', when: () => rivals().length, make() { const r = pick(rivals()); return { type: 'Plotka', from: 'Tadek Kurek', title: `${r.name} cię obgaduje`, body: `Słyszałem w kantynie, jak ${r.name} opowiada porucznikowi o twojej wpadce na warcie. Nie wiem, ile w tym prawdy, ale porucznik słuchał.`, ref: r.id, choices: [
+    { t: 'Skonfrontuj go', s: 'może się skończyć bójką', fx() { const r = P(this.ref); if (r.traits.temper > 0.55 || rnd() < 0.3) { adj(r, -15); S.discipline += 0.5; hurt(3, 10, 'bójka'); return 'Kończy się na pięściach. Sierżant rozdziela was i notuje obu.'; } adj(r, 6); return `${r.name} się wycofuje. „Źle mnie zrozumieli.” Chyba się was trochę boi.`; } },
+    { t: 'Zignoruj', s: 'nic nie robisz', fx() { byName('Porucznik von Harn') && adj(byName('Porucznik von Harn'), -4); return 'Zaciskasz zęby. Plotka żyje dalej swoim życiem.'; } },
+    { t: 'Postaw mu wódkę i pogadaj', s: '3 marki', cost: 3, fx() { const r = P(this.ref); adj(r, 12); r.info++; return revealSomething(r, 'Siedzicie do późna.'); } },
+  ] }; } },
+  { id: 'boots', when: () => S.money >= 10, make() { return { type: 'Oferta', from: 'Kwatermistrz Lewin', title: 'Buty z oficerskiego przydziału', body: 'Mam parę skórzanych butów. Nie przemakają. 12 marek, i nikt nie musi wiedzieć, skąd są.', choices: [
+    { t: 'Kup (12 marek)', s: 'mniej ran na froncie, ryzyko wpadki', cost: 12, fx() { S.flags.boots = true; adj(byName('Kwatermistrz Lewin'), 6); if (rnd() < 0.15) { S.discipline += 1; return 'Kupujesz. Tydzień później inspekcja pyta, skąd masz oficerskie buty. Nagana.'; } return 'Buty są świetne. Pierwszy raz od miesięcy masz suche stopy.'; } },
+    { t: 'Odmów', s: '', fx() { adj(byName('Kwatermistrz Lewin'), -3); return '„Jak chcesz. Będziesz żałował w listopadzie.”'; } },
+  ] }; } },
+  { id: 'loanAsk', when: () => S.money >= 8 && S.people.some(p => p.role === 'kolega' && p.alive && !p.lent), make() { const c = pick(S.people.filter(p => p.role === 'kolega' && p.alive && !p.lent)); return { type: 'Prośba', from: c.name, title: 'Pożycz dychę', body: `${c.name} łapie cię za rękaw. „Muszę wysłać pieniądze żonie. Oddam z żołdu, słowo.”`, ref: c.id, choices: [
+    { t: 'Pożycz 8 marek', s: '−8 marek, Relacja ++, odda… jeśli jest uczciwy', cost: 8, fx() { const c = P(this.ref); adj(c, 12); c.lent = (c.lent || 0) + 8; if (c.traits.loyalty > 0.45) return 'Bierze pieniądze ze łzami w oczach.'; return 'Bierze pieniądze i szybko znika. Coś ci mówi, że ich nie zobaczysz.'; } },
+    { t: 'Odmów', s: '', fx() { adj(P(this.ref), -8); return 'Kiwa głową. Ale jakoś zimniej się z tobą wita.'; } },
+  ] }; } },
+  { id: 'guard', when: () => rivals().length, make() { const r = pick(rivals()); return { type: 'Rozkaz', from: 'Sierżant Bratek', title: 'Warta za kolegę', body: `${r.name} „zachorował”. Bierzecie jego wartę. Dziś w nocy.`, ref: r.id, choices: [
+    { t: 'Weź wartę i nic nie mów', s: 'on będzie ci winien', fx() { const r = P(this.ref); r.owe += 1; adj(r, 6); S.stress += 6; adj(byName('Sierżant Bratek'), 3); return `Stoisz całą noc w deszczu. Rano ${r.name} kiwa ci głową z wdzięcznością.`; } },
+    { t: 'Weź wartę, ale zgłoś, że udawał', s: 'sierżant doceni, on się dowie', fx() { const r = P(this.ref); r.officerRel -= 8; adj(r, -20); adj(byName('Sierżant Bratek'), 5); S.stress += 6; return 'Bratek notuje coś w zeszycie. Ktoś musiał powiedzieć rywalowi, kto doniósł.'; } },
+    { t: 'Odmów', s: 'ryzyko nagany', fx() { if (rnd() < 0.5) { S.discipline += 1; adj(byName('Sierżant Bratek'), -12); return 'Bratek wpisuje ci naganę. „Pamiętajcie, szeregowy.”'; } adj(byName('Sierżant Bratek'), -6); return 'Bratek wyznacza kogoś innego, ale patrzy na ciebie długo.'; } },
+  ] }; } },
+  { id: 'wounded', front: true, when: () => S.people.some(p => (p.role === 'kolega' || p.rival) && p.alive), make() { const c = pick(S.people.filter(p => (p.role === 'kolega' || p.rival) && p.alive)); const pr = clamp(0.55 + S.stats.kond / 250 - S.stress / 500, 0.25, 0.85); return { type: 'Front', from: 'Okop', title: 'Ranny w lejku', urgent: true, body: `${c.name} leży ranny za drutami, dwadzieścia metrów od okopu. Karabin maszynowy wroga strzela seriami. Krzyczy twoje imię.`, ref: c.id, pr, choices: [
+    { t: 'Wyczołgaj się po niego', s: oddsText(pr), fx() { const c = P(this.ref); if (rnd() < this.pr) { adj(c, 40); c.owe += 2; S.merit += 5; superiors().forEach(p => adj(p, 3)); if (c.rival) c.officerRel -= 2; return `Wciągasz ${c.name} do okopu. Cała kompania to widziała. Zasługi +5.`; } hurt(15, 40, 'ratunek'); adj(c, 20); return 'Dostajesz w ramię, ale udaje ci się go dociągnąć. Ledwo.'; } },
+    { t: 'Krzycz po sanitariusza i zostań w okopie', s: 'bezpiecznie', fx() { const c = P(this.ref); if (rnd() < 0.5) { c.alive = false; S.stress += 15; return `Sanitariusz nie zdążył. ${c.name} nie żyje. Długo nie możesz zasnąć.`; } adj(c, -5); return 'Sanitariusz go wyciąga. Kiedy cię mija na noszach, patrzy w bok.'; } },
+  ] }; } },
+  { id: 'attack', front: true, make() { const pr = clamp(0.5 + S.stats.takt / 300 - S.stress / 600, 0.3, 0.8); return { type: 'Rozkaz', from: 'Porucznik von Harn', title: 'Natarcie o świcie', urgent: true, body: 'Atakujemy wrogi okop przez otwarte pole. Bez przygotowania artyleryjskiego. Rozkaz z dowództwa.', pr, choices: [
+    { t: 'Idź w pierwszej linii', s: oddsText(pr) + ' na wyjście bez rany', fx() { if (rnd() < this.pr) { S.merit += 8; adj(byName('Porucznik von Harn'), 6); return 'Dochodzicie do drutów. Natarcie się załamuje, ale porucznik widział, że szedłeś pierwszy. Zasługi +8.'; } hurt(20, 55, 'natarcie'); S.merit += 3; return 'Ziemia wybucha. Budzisz się w lazarecie polowym.'; } },
+    { t: 'Idź, ale trzymaj się z tyłu', s: 'mniejsze ryzyko, żołnierze zauważą', fx() { if (rnd() < 0.2) hurt(10, 25, 'natarcie'); S.people.filter(p => p.role === 'kolega').forEach(p => adj(p, -4)); return 'Przeżywasz. Kilku chłopaków patrzy na ciebie z pogardą.'; } },
+    { t: 'Zakwestionuj rozkaz', s: 'odwaga albo sąd polowy', fx() { const h = byName('Porucznik von Harn'); if (h.rel > 20 || rnd() < 0.25) { adj(h, -5); S.people.filter(p => p.role === 'kolega').forEach(p => adj(p, 10)); return 'Porucznik blednie, ale przesuwa natarcie o dzień. Artyleria strzela całą noc. Chłopaki stawiają ci wódkę.'; } S.discipline += 1.5; adj(h, -20); return 'Porucznik każe cię zatrzymać. Nagana i wpis do akt.'; } },
+  ] }; } },
+  { id: 'shelling', front: true, make() { return { type: 'Front', from: 'Okop', title: 'Ostrzał', urgent: true, body: 'Ciężka artyleria. Ziemianka trzęsie się, sypie się piach. Ktoś zaczyna krzyczeć i wybiega na zewnątrz.', choices: [
+    { t: 'Złap go i ściągnij z powrotem', s: oddsText(0.65), fx() { if (rnd() < 0.65) { S.merit += 2; S.people.filter(p => p.role === 'kolega').forEach(p => adj(p, 5)); return 'Ściągasz go za pas. Chłopaki widzą, że trzymasz się w kupie.'; } hurt(8, 25, 'odłamek'); return 'Odłamek przecina ci policzek, ale obaj żyjecie.'; } },
+    { t: 'Zostań w ziemiance', s: 'Stres ++', fx() { S.stress += 12; return 'Kulisz się w kącie i liczysz wybuchy. Do dwustu.'; } },
+  ] }; } },
+  { id: 'loot', front: true, make() { return { type: 'Front', from: 'Ziemia niczyja', title: 'Martwy oficer wroga', body: 'Po nocnym patrolu znajdujesz zabitego oficera wroga. Złoty zegarek, portfel, mapnik.', choices: [
+    { t: 'Zabierz mapnik dla dowództwa', s: 'zasługi', fx() { S.merit += 4; adj(byName('Kapitan Wolski'), 6); return 'Mapnik ma szkice pozycji. Kapitan osobiście kiwa ci głową.'; } },
+    { t: 'Zabierz zegarek i portfel', s: 'pieniądze, ryzyko', fx() { S.money += rint(10, 25); if (rnd() < 0.25) { S.discipline += 1; return 'Ktoś widział. Nagana za szabrownictwo, choć pieniądze zostają.'; } return 'Zegarek sprzedasz Lewinowi. Nikt nie widział.'; } },
+    { t: 'Zostaw wszystko', s: '', fx() { S.stress -= 3; return 'Zamykasz mu oczy. Nie wiesz po co.'; } },
+  ] }; } },
+  { id: 'cardsBig', when: () => S.money >= 10, make() { const pr = clamp(0.4 + (S.stats.ogl - 40) / 250 - S.stress / 500, 0.2, 0.6); return { type: 'Zaproszenie', from: 'Stach Lisiecki', title: 'Duża gra u sierżantów', body: 'Sierżanci grają dziś w oczko o prawdziwe pieniądze. Wpisowe 10 marek. Jak wygrasz, wyjdziesz z trzydziestką. Jak przegrasz... no wiesz.', pr, choices: [
+    { t: 'Zagraj (10 marek)', s: oddsText(pr) + ' na wygraną', cost: 10, fx() { adj(byName('Sierżant Bratek'), 4); if (rnd() < this.pr) { S.money += 30; return 'Ostatnie rozdanie wygrywasz na asie. Bratek klepie cię po plecach.'; } return 'Tracisz wszystko w godzinę. Bratek śmieje się najgłośniej.'; } },
+    { t: 'Podziękuj', s: '', fx() { return 'Kładziesz się wcześnie. Rano połowa sierżantów jest spłukana.'; } },
+  ] }; } },
+  { id: 'home', make() { return { type: 'List', from: 'Matka', title: 'List z domu', body: 'Synku, ojciec znowu chory, a ceny chleba poszły w górę. Nie chcę cię prosić, ale gdybyś mógł przysłać choć trochę...', choices: [
+    { t: 'Wyślij 10 marek', s: 'Stres −−', cost: 10, fx() { S.stress -= 10; return 'Wysyłasz pieniądze. Lżej ci na sercu, choć w kieszeni pusto.'; } },
+    { t: 'Wyślij 3 marki i przeproś', s: '', cost: 3, fx() { S.stress -= 2; return 'Piszesz, że więcej nie możesz. To prawda, ale i tak boli.'; } },
+    { t: 'Nie odpisuj', s: 'Stres +', fx() { S.stress += 8; return 'List leży w kieszeni. Czujesz go cały tydzień.'; } },
+  ] }; } },
+  { id: 'secretUse', when: () => rivals().some(r => r.secret && r.secret.known), make() { const r = pick(rivals().filter(r => r.secret && r.secret.known)); return { type: 'Okazja', from: 'Ty', title: `Wiesz coś o ${r.name}`, body: `Wiesz, że ${r.name} ${r.secret.text}. Komisja zbiera się niedługo.`, ref: r.id, choices: [
+    { t: 'Zgłoś to porucznikowi', s: 'rywal traci, żołnierze nie lubią donosicieli', fx() { const r = P(this.ref); r.officerRel -= 25; r.merit -= 4; adj(r, -50); S.people.filter(p => p.role === 'kolega').forEach(p => adj(p, -8)); adj(byName('Porucznik von Harn'), 4); r.secret = null; return `${r.name} dostaje naganę. Kiedy mijacie się w okopie, nie patrzy na ciebie.`; } },
+    { t: 'Daj mu znać, że wiesz', s: 'będzie ci winien… albo cię znienawidzi', fx() { const r = P(this.ref); if (r.traits.temper > 0.6) { adj(r, -30); return `${r.name} czerwienieje. „Spróbuj tylko.” Masz wroga.`; } r.owe += 2; adj(r, -5); return `${r.name} blednie i długo milczy. „Czego chcesz?” Na razie niczego. Na razie.`; } },
+    { t: 'Zachowaj to dla siebie', s: 'na lepszy moment', fx() { return 'Chowasz tę wiedzę jak ostatni nabój.'; } },
+  ] }; } },
+  { id: 'alliance', when: () => rivals().length && rivals().some(r => r.rel > 15), make() { const r = pick(rivals().filter(r => r.rel > 15)); return { type: 'Propozycja', from: r.name, title: 'Układ', body: `${r.name} mówi cicho: „Obaj chcemy tej belki. Zamiast się podgryzać, mówmy sobie, co słyszymy od oficerów. Kto wygra, pociągnie drugiego.”`, ref: r.id, choices: [
+    { t: 'Zgoda', s: 'zależy, czy jest lojalny', fx() { const r = P(this.ref); r.ally = true; adj(r, 10); r.info += 2; return 'Ściskacie ręce. Teraz trzeba tylko sprawdzić, czy dotrzyma słowa.'; } },
+    { t: 'Udawaj zgodę, wykorzystaj go', s: 'informacje, ryzyko zemsty', fx() { const r = P(this.ref); r.info += 3; r.betrayed = true; return 'Kiwasz głową. Od dziś wiesz, co on wie.'; } },
+    { t: 'Odmów', s: '', fx() { adj(P(this.ref), -8); return '„Szkoda. Myślałem, że jesteś mądrzejszy.”'; } },
+  ] }; } },
+  { id: 'dinner', when: () => S.rank >= 3, make() { const pr = clamp(0.35 + S.stats.ogl / 130 - S.stress / 400, 0.15, 0.9); return { type: 'Zaproszenie', from: 'Kapitan Wolski', title: 'Kolacja u kapitana', body: 'Kapitan zaprasza podoficerów na kolację. Będą oficerowie sztabowi. Trzeba wiedzieć, którym widelcem.', pr, choices: [
+    { t: 'Idź i błyszcz', s: oddsText(pr) + ' na dobre wrażenie', fx() { if (rnd() < this.pr) { superiors().forEach(p => adj(p, 8)); return 'Rozśmieszasz majora anegdotą z frontu. Kapitan zapamięta twoje nazwisko.'; } superiors().forEach(p => adj(p, -4)); S.stress += 6; return 'Wylewasz wino na mundur adiutanta. Cisza przy stole trwa wieczność.'; } },
+    { t: 'Idź i milcz', s: 'bezpiecznie', fx() { adj(byName('Kapitan Wolski'), 2); return 'Jesz, kiwasz głową, nikt cię nie zapamięta. Może to dobrze.'; } },
+    { t: 'Wymów się', s: '', fx() { adj(byName('Kapitan Wolski'), -5); return 'Kapitan odnotowuje twoją nieobecność.'; } },
+  ] }; } },
+  { id: 'school', when: () => S.rank === 5 && !S.school, make() { const w = byName('Kapitan Wolski'); return { type: 'Rozkaz', from: 'Kapitan Wolski', title: 'Szkoła oficerska', body: 'Bez szkoły oficerskiej nie zostaniecie podporucznikiem. Potrzebna rekomendacja kapitana albo opłata za kurs: 60 marek.', choices: [
+    { t: 'Poproś kapitana o rekomendację', s: w.rel >= 35 ? 'kapitan cię lubi' : 'kapitan się waha', fx() { const w = byName('Kapitan Wolski'); if (w.rel >= 35 || rnd() < w.rel / 100) { S.school = true; return 'Kapitan podpisuje rekomendację. „Nie zawiedźcie mnie.”'; } adj(w, -4); return '„Jeszcze nie teraz.” Musisz zasłużyć bardziej.'; } },
+    { t: 'Zapłać 60 marek', s: 'pewne, drogie', cost: 60, fx() { S.school = true; return 'Kurs opłacony. Za kilka tygodni nosisz już nową czapkę.'; } },
+    { t: 'Odłóż decyzję', s: '', fx() { S.flags.schoolLater = S.week + 4; return 'Wrócisz do tego.'; } },
+  ] }; } },
+  { id: 'deserter', when: () => S.people.some(p => p.name === 'Stach Lisiecki' && p.alive), make() { const st = byName('Stach Lisiecki'); return { type: 'Sekret', from: st.name, title: 'Uciekam', body: 'Stach budzi cię w nocy. „Spadam stąd. Mam cywilne ubranie. Nie wydasz mnie, co? Pożycz mi tylko na bilet.”', ref: st.id, choices: [
+    { t: 'Daj mu 6 marek i milcz', s: 'ryzyko sądu polowego', cost: 6, fx() { const s = P(this.ref); s.alive = false; if (rnd() < 0.3) { S.discipline += 2; return 'Złapali go na stacji. Powiedział, kto dał mu pieniądze.'; } S.stress += 5; return 'Stach znika w ciemności. Nigdy więcej o nim nie słyszysz.'; } },
+    { t: 'Przekonaj go, żeby został', s: oddsText(0.5), fx() { const s = P(this.ref); if (rnd() < 0.5 + S.stats.przyw / 200) { adj(s, 15); s.owe += 1; return 'Siedzicie do świtu. Zostaje. „Jesteś mi winien wódkę za to.”'; } s.alive = false; return 'Nie słucha. Rano jego prycza jest pusta.'; } },
+    { t: 'Zamelduj o tym', s: 'oficerowie docenią, koledzy nigdy nie zapomną', fx() { const s = P(this.ref); s.alive = false; superiors().forEach(p => adj(p, 5)); S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, -25)); S.merit += 2; return 'Stach trafia przed sąd polowy. Tadek przez tydzień się do ciebie nie odzywa.'; } },
+  ] }; } },
+  { id: 'maps', when: () => rivals().length, make() { const r = pick(rivals()); return { type: 'Śledztwo', from: 'Porucznik von Harn', title: 'Zgubione mapy', body: `Ze sztabu kompanii zginęły mapy. Porucznik szuka winnego. Widziałeś, że ostatni przy stole był ${r.name}. Ale czy na pewno?`, ref: r.id, choices: [
+    { t: `Wskaż ${r.name}`, s: 'jeśli to nieprawda, wróci do ciebie', fx() { const r = P(this.ref); if (rnd() < 0.55) { r.officerRel -= 20; r.merit -= 3; adj(r, -30); return 'Mapy znajdują się w jego plecaku. Ma przechlapane.'; } adj(byName('Porucznik von Harn'), -12); adj(r, -40); S.discipline += 0.5; return 'Mapy znajdują się w szufladzie porucznika. Wyszedłeś na kapusia i kłamcę.'; } },
+    { t: 'Nic nie widziałem', s: '', fx() { return 'Milczysz. Śledztwo umiera śmiercią naturalną.'; } },
+    { t: 'Przeszukaj sztab sam', s: oddsText(0.4) + ', zasługi', fx() { if (rnd() < 0.4) { S.merit += 3; adj(byName('Porucznik von Harn'), 8); return 'Znajdujesz je za szafą. Porucznik jest pod wrażeniem.'; } S.stress += 5; return 'Nic nie znajdujesz, a porucznik pyta, czego szukasz w jego biurze.'; } },
+  ] }; } },
+  { id: 'fever', front: true, when: () => !S.flags.boots || rnd() < 0.4, make() { return { type: 'Zdrowie', from: 'Sanitariusz', title: 'Gorączka okopowa', body: 'Od trzech dni masz dreszcze i bolą cię kości. Sanitariusz mówi, że za 6 marek załatwi ci dwa dni w lazarecie.', choices: [
+    { t: 'Zapłać (6 marek)', s: 'Zdrowie +, Stres −', cost: 6, fx() { S.health = clamp(S.health + 15, 0, 100); S.stress -= 6; return 'Dwa dni na prawdziwym łóżku. Prawie płaczesz ze szczęścia.'; } },
+    { t: 'Przetrzymaj', s: 'Zdrowie −', fx() { hurt(8, 18, 'gorączka'); return 'Jakoś przeżywasz. Ledwo.'; } },
+  ] }; } },
+  // ======== debts: getting your money back ========
+  { id: 'debtDodge', when: () => debtors().length, make() { const d = pick(debtors()); return { type: 'Dług', from: 'Ty', title: `${d.name} cię unika`, body: `${d.name} pożyczył od ciebie ${d.lent} marek. Od kilku dni, kiedy wchodzisz do ziemianki, nagle ma coś do zrobienia na zewnątrz.`, ref: d.id, choices: [
+    { t: 'Przyciśnij go przy wszystkich', s: 'Pieniądze + (prawdopodobnie), Relacja −−', fx() { const d = P(this.ref); if (rnd() < 0.55 + d.traits.loyalty * 0.3) { const a = d.lent; repayFrom(d, a); adj(d, -15); return `Czerwony jak burak oddaje ${a} marek. Wszyscy patrzyli. Już cię nie lubi.`; } adj(d, -20); if (d.traits.temper > 0.6) { hurt(4, 12, 'bójka'); S.discipline += 0.5; return 'Rzuca się na ciebie z pięściami. Pieniędzy ani śladu.'; } return '„Nie mam! Rozumiesz? Nie mam!” Wybiega. Tak to nie zadziała.'; } },
+    { t: 'Weź jego zegarek jako zastaw', s: 'Pieniądze +, Relacja −', fx() { const d = P(this.ref); const a = Math.round(d.lent * 0.7); repayFrom(d, d.lent, a); adj(d, -8); return `Oddaje zegarek z ociąganiem. Lewin daje ci za niego ${a} marek. Dług uznajesz za spłacony.`; } },
+    { t: 'Daruj mu dług', s: 'Pieniądze przepadają, Relacja ++, będzie ci winien przysługę', fx() { const d = P(this.ref); d.lent = 0; d.owe += 2; adj(d, 20); return 'Mówisz mu, że jest kwita. Patrzy na ciebie, jakby zobaczył ducha. „Nie zapomnę ci tego.”'; } },
+  ] }; } },
+  { id: 'debtKind', when: () => debtors().length && rivals().length, make() { const d = pick(debtors()); const r = pick(rivals()); return { type: 'Dług', from: d.name, title: 'Nie mam pieniędzy, ale…', body: `„Wiem, wiem, jestem ci winien ${d.lent} marek. Nie mam. Ale słyszałem coś o ${r.name}. I mogę wziąć za ciebie dwie warty.”`, ref: d.id, ref2: r.id, choices: [
+    { t: 'Weź informacje zamiast pieniędzy', s: 'Wiedza o rywalu ++, dług znika', fx() { const d = P(this.ref), r = P(this.ref2); d.lent = 0; adj(d, 6); r.info += 3; if (r.secret && !r.secret.known) { r.secret.known = true; return `Szepcze ci do ucha: ${r.name} ${r.secret.text}. Dług uznajesz za spłacony.`; } return revealSomething(r, `${d.name} opowiada wszystko, co wie o ${r.name}.`); } },
+    { t: 'Weź warty', s: 'Stres −, dług zmniejszony o połowę', fx() { const d = P(this.ref); d.lent = Math.floor(d.lent / 2); S.stress -= 8; return 'Dwie noce przespane w całości. Bezcenne. Reszta długu dalej wisi.'; } },
+    { t: 'Chcę pieniądze, nie bajki', s: 'Relacja −', fx() { adj(P(this.ref), -6); return '„Jak sobie chcesz.” Odchodzi naburmuszony.'; } },
+  ] }; } },
+  { id: 'debtDead', when: () => debtors().length && loc() === 'front', front: true, make() { const d = pick(debtors()); return { type: 'Front', from: 'Sierżant Bratek', title: `${d.name} ranny, odesłany na tyły`, body: `${d.name} dostał odłamkiem w nogę i jedzie do szpitala. Pewnie nie wróci. Ma przy sobie twoje ${d.lent} marek. Pociąg sanitarny odjeżdża za godzinę.`, ref: d.id, choices: [
+    { t: 'Biegnij do noszy i poproś o pieniądze', s: 'Pieniądze +, ale żołnierze zobaczą', fx() { const d = P(this.ref); const a = d.lent; repayFrom(d, a); d.alive = false; S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, -6)); return `Ranny wciska ci ${a} marek z kieszeni. Ktoś za tobą mruczy: „Sęp.”`; } },
+    { t: 'Pożegnaj się, pieniądze zostaw', s: 'Pieniądze przepadają, Koledzy +', fx() { const d = P(this.ref); d.lent = 0; d.alive = false; S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, 5)); return 'Ściskasz mu rękę. „Do zobaczenia po wojnie.” Obaj wiecie, że nie.'; } },
+  ] }; } },
+  { id: 'rivalLoan', when: () => rivals().length && S.money >= 10, make() { const r = pick(rivals()); return { type: 'Prośba', from: r.name, title: 'Rywal potrzebuje pieniędzy', body: `${r.name} przychodzi do ciebie zakłopotany. Przegrał w karty i sierżanci chcą swoje. Potrzebuje 10 marek do końca tygodnia.`, ref: r.id, choices: [
+    { t: 'Pożycz 10 marek', s: '−10 marek, Relacja ++, będzie ci winien', cost: 10, fx() { const r = P(this.ref); r.lent = (r.lent || 0) + 10; adj(r, 15); r.owe += 1; return `${r.name} bierze pieniądze. „Nie zapomnę.” Rywal, który jest ci winien, to wygodny rywal.`; } },
+    { t: 'Pożycz, ale na procent', s: '−10 marek, odda 15, Relacja −', cost: 10, fx() { const r = P(this.ref); r.lent = (r.lent || 0) + 15; adj(r, -4); return 'Zgrzyta zębami, ale się zgadza. Nie ma wyjścia.'; } },
+    { t: 'Odmów', s: 'Relacja −, sierżanci się nim zajmą', fx() { const r = P(this.ref); adj(r, -8); r.officerRel -= 6; S.discipline += 0; return `Następnego dnia ${r.name} ma podbite oko. Sierżanci nie są cierpliwi.`; } },
+  ] }; } },
+
+  // ======== everyday life in the trenches ========
+  { id: 'rats', front: true, make() { return { type: 'Front', from: 'Okop', title: 'Szczury zjadły racje', body: 'Rano worek z chlebem jest przegryziony na wylot. Do dostawy trzy dni.', choices: [
+    { t: 'Kup jedzenie od Lewina', s: '−4 marki', cost: 4, fx() { adj(byName('Kwatermistrz Lewin'), 2); return 'Lewin sprzedaje ci konserwę po cenie złota.'; } },
+    { t: 'Podziel się tym, co zostało, z kolegami', s: 'Zdrowie −, Koledzy +', fx() { S.health = clamp(S.health - 5, 0, 100); S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, 6)); return 'Trzy dni o połowie suchara. Ale razem.'; } },
+    { t: 'Podbierz z sąsiedniej kompanii', s: 'ryzyko: Nagana +', fx() { if (rnd() < 0.3) { S.discipline += 1; return 'Złapali cię za rękę. Nagana.'; } S.stress -= 3; return 'Nikt nic nie widział. Brzuch pełny, sumienie trochę mniej.'; } },
+  ] }; } },
+  { id: 'gas', front: true, make() { const c = comrade(); const pr = clamp(0.55 + S.stats.kond / 250 - S.stress / 400, 0.2, 0.85); return { type: 'Front', from: 'Okop', title: 'Gaz!', urgent: true, body: `Żółtawa mgła wpełza do okopu. ${c.name} szarpie się z maską, pasek jest zerwany.`, ref: c.id, pr, choices: [
+    { t: 'Pomóż mu, zanim założysz swoją', s: oddsText(pr), fx() { const c = P(this.ref); if (rnd() < this.pr) { adj(c, 30); c.owe += 2; S.merit += 3; return `Zdążyliście obaj. ${c.name} nie przestaje ci dziękować.`; } hurt(15, 35, 'gaz'); adj(c, 25); return 'Łykasz trochę gazu. Płuca palą cię przez tydzień, ale on żyje.'; } },
+    { t: 'Najpierw swoja maska', s: 'Bezpiecznie dla ciebie', fx() { const c = P(this.ref); if (rnd() < 0.4) { c.alive = false; S.stress += 18; return `Kiedy mgła opada, ${c.name} leży na dnie okopu. Nie rusza się.`; } adj(c, -10); return 'Sam sobie poradził. Ale widział, że nie pomogłeś.'; } },
+  ] }; } },
+  { id: 'recruit', make() { const n = addComrade(); return { type: 'Nowy', from: n.name, title: 'Nowy w kompanii', body: `${n.name} ma może osiemnaście lat. Mundur wisi na nim jak worek. Pyta cię, jak tu przetrwać.`, ref: n.id, choices: [
+    { t: 'Weź go pod skrzydła', s: 'Przywództwo +, Relacja ++', fx() { const n = P(this.ref); adj(n, 25); gain('przyw', 2); return 'Pokazujesz mu, jak kopać i kiedy się schylać. Chodzi za tobą jak cień.'; } },
+    { t: 'Niech czyści ci buty i bierze warty', s: 'Stres −, Relacja −', fx() { const n = P(this.ref); adj(n, -10); S.stress -= 8; return 'Robi, co każesz. Nie ma wyjścia. Ty śpisz lepiej.'; } },
+    { t: 'Zbądź go', s: '', fx() { adj(P(this.ref), -5); return '„Sam się nauczysz albo nie.”'; } },
+  ] }; } },
+  { id: 'reporter', when: () => S.merit >= 5, make() { return { type: 'Gość', from: 'Korespondent wojenny', title: 'Wywiad do gazety', body: 'Korespondent ze stolicy szuka „bohatera z okopów” do artykułu. Ktoś mu podał twoje nazwisko.', choices: [
+    { t: 'Opowiedz barwnie, trochę podkoloruj', s: 'Zasługi + albo Oficerowie −', fx() { if (rnd() < 0.5) { S.merit += 4; adj(byName('Kapitan Wolski'), 5); return 'Artykuł wychodzi. Kapitan przypina go na tablicy. Twoje nazwisko w gazecie!'; } superiors().forEach(p => adj(p, -6)); return 'W artykule wychodzisz na ważniejszego od porucznika. Porucznik też go przeczytał.'; } },
+    { t: 'Opowiedz o kolegach, nie o sobie', s: 'Koledzy ++', fx() { S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, 10)); return 'Tadek wycina artykuł i nosi go w portfelu.'; } },
+    { t: 'Odmów', s: '', fx() { return 'Korespondent wzrusza ramionami i idzie do kogoś innego.'; } },
+  ] }; } },
+  { id: 'crate', make() { return { type: 'Prośba', from: 'Sierżant Bratek', title: 'Skrzynka spirytusu', body: 'Bratek mówi półgłosem: „Przy rozładunku jedna skrzynka spirytusu się zgubi. Ty jej nie widziałeś. Zrozumiano?”', choices: [
+    { t: 'Nic nie widziałem', s: 'Relacja ++, Bratek będzie ci winien, ryzyko: Nagana +', fx() { const b = byName('Sierżant Bratek'); adj(b, 12); b.owe += 1; if (rnd() < 0.15) { S.discipline += 1; return 'Kapitan zarządza śledztwo. Twoje nazwisko pada jako świadka. Nagana za krycie.'; } return 'Wieczorem Bratek wciska ci butelkę. „Dobry z ciebie chłopak.”'; } },
+    { t: 'Odmów udziału', s: 'Relacja −', fx() { adj(byName('Sierżant Bratek'), -8); return 'Bratek patrzy długo. „Zapamiętam.”'; } },
+    { t: 'Zamelduj kapitanowi', s: 'Kapitan ++, Bratek cię znienawidzi', fx() { adj(byName('Kapitan Wolski'), 12); adj(byName('Sierżant Bratek'), -40); S.merit += 2; return 'Bratek dostaje naganę. Od teraz każda brudna robota w plutonie jest twoja.'; } },
+  ] }; } },
+  { id: 'inspection', make() { return { type: 'Rozkaz', from: 'Kapitan Wolski', title: 'Inspekcja generała', body: 'Jutro przyjeżdża generał. Mundury mają lśnić. Twój jest połatany w czterech miejscach.', choices: [
+    { t: 'Kup nowy mundur od Lewina', s: '−8 marek, Oficerowie ++', cost: 8, fx() { superiors().forEach(p => adj(p, 6)); return 'Generał zatrzymuje się przy tobie i kiwa głową. Kapitan to zauważył.'; } },
+    { t: 'Całą noc cerujesz i czyścisz', s: 'Stres +, Oficerowie +', fx() { S.stress += 8; superiors().forEach(p => adj(p, 3)); return 'Wyglądasz przyzwoicie. Oczy ci się kleją.'; } },
+    { t: 'Trudno, jak jest, tak jest', s: 'ryzyko: Oficerowie −', fx() { if (rnd() < 0.5) { superiors().forEach(p => adj(p, -6)); return 'Generał wskazuje na ciebie laską. Kapitan blednie.'; } return 'Generał przechodzi obok, nic nie mówiąc.'; } },
+  ] }; } },
+  { id: 'censor', make() { return { type: 'Wezwanie', from: 'Porucznik von Harn', title: 'Cenzura listów', body: 'Porucznik trzyma twój list do domu. Napisałeś w nim, co myślisz o dowództwie. „Wyjaśnicie mi to, szeregowy?”', choices: [
+    { t: 'Przeproś i obiecaj poprawę', s: 'Relacja −', fx() { adj(byName('Porucznik von Harn'), -5); return 'Porucznik drze list. „Następnym razem nie skończy się na tym.”'; } },
+    { t: 'Powiedz, że to prawda', s: 'Koledzy ++, ryzyko: Nagana +', fx() { S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, 8)); if (rnd() < 0.5) { S.discipline += 1; return 'Nagana za podważanie autorytetu. Ale w ziemiance jesteś bohaterem.'; } adj(byName('Porucznik von Harn'), -12); return 'Porucznik milczy. Potem oddaje ci list. „Wysłany nie będzie.”'; } },
+    { t: 'Zrzuć na zmęczenie i stres', s: oddsText(0.5), fx() { if (rnd() < 0.5 + S.stats.ogl / 200) { return 'Porucznik wzdycha. „Każdy ma gorsze dni.” Odpuszcza.'; } adj(byName('Porucznik von Harn'), -8); return '„Zmęczenie nie usprawiedliwia nielojalności.”'; } },
+  ] }; } },
+  { id: 'blackMarket', when: () => S.money >= 10, make() { return { type: 'Oferta', from: 'Kwatermistrz Lewin', title: 'Interes na boku', body: 'Lewin proponuje udział: wkładasz 10 marek, on kupuje papierosy taniej i sprzedaje dalej. Za dwa tygodnie oddaje dwadzieścia. Podobno.', choices: [
+    { t: 'Wejdź w to', s: '−10 marek, może Pieniądze +20 marek, ryzyko: Nagana +', cost: 10, fx() { const l = byName('Kwatermistrz Lewin'); S.flags.biz = { w: S.week + 2, ok: rnd() < 0.45 + l.traits.loyalty * 0.4 + l.rel / 200 }; adj(l, 5); return 'Lewin chowa banknoty. „Pan to ma głowę do interesów.”'; } },
+    { t: 'Nie, dziękuję', s: '', fx() { return '„Pańska strata.”'; } },
+  ] }; } },
+  { id: 'eggs', when: () => loc() === 'odwod', make() { return { type: 'Odwód', from: 'Wieśniaczka', title: 'Jajka z folwarku', body: 'Stara kobieta z ruin folwarku sprzedaje jajka. Prawdziwe, świeże jajka.', choices: [
+    { t: 'Kup dla siebie', s: '−3 marki, Zdrowie +, Stres −', cost: 3, fx() { S.health = clamp(S.health + 6, 0, 100); S.stress -= 5; return 'Najlepsza jajecznica w twoim życiu.'; } },
+    { t: 'Kup dla całej drużyny', s: '−8 marek, Koledzy ++', cost: 8, fx() { S.people.filter(p => (p.role === 'kolega' || p.rival) && p.alive).forEach(p => adj(p, 8)); S.stress -= 4; return 'Wieczór przy ognisku. Ktoś nawet śpiewa.'; } },
+    { t: 'Odpuść', s: '', fx() { return 'Pieniądze się przydadzą.'; } },
+  ] }; } },
+  { id: 'stolen', when: () => S.money >= 6, make() { return { type: 'Kradzież', from: 'Ty', title: 'Ktoś grzebał w twoim plecaku', body: 'Brakuje części pieniędzy. Prycza obok należy do Stacha. Ale to mógł być każdy.', choices: [
+    { t: 'Oskarż Stacha', s: 'Pieniądze + albo Relacja −−', fx() { const st = byName('Stach Lisiecki'); const lost = Math.min(S.money, rint(4, 9)); S.money -= lost; if (st && st.alive && st.traits.greed > 0.6) { S.money += lost; adj(st, -15); return `Stach blednie i oddaje ${lost} marek. Miałeś nosa.`; } if (st && st.alive) adj(st, -25); return `Stach przysięga, że to nie on. Wychodzisz na podejrzliwego. Straciłeś ${lost} marek.`; } },
+    { t: 'Poproś sierżanta o przeszukanie', s: 'Relacja z sierżantem −, Koledzy −', fx() { const lost = Math.min(S.money, rint(4, 9)); S.money -= lost; adj(byName('Sierżant Bratek'), -4); S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, -4)); if (rnd() < 0.5) { S.money += lost; return 'Pieniądze znajdują się w bucie kucharza. Kucharz idzie do karnej kompanii.'; } return `Nic nie znaleziono. Wszyscy są na ciebie źli. ${lost} marek przepadło.`; } },
+    { t: 'Przełknij stratę', s: 'Pieniądze −', fx() { const lost = Math.min(S.money, rint(4, 9)); S.money -= lost; S.stress += 4; return `Od teraz śpisz z pieniędzmi pod koszulą. ${lost} marek mniej.`; } },
+  ] }; } },
+  { id: 'drunkOfficer', front: true, make() { return { type: 'Front', from: 'Porucznik von Harn', title: 'Pijany rozkaz', body: 'Druga w nocy. Porucznik, mocno pijany, każe ci iść sprawdzić druty przed okopem. Teraz. Sam.', choices: [
+    { t: 'Wykonaj', s: 'ryzyko: Zdrowie −−', fx() { if (rnd() < 0.35) { hurt(10, 30, 'nocny rozkaz'); return 'Flara. Seria. Wracasz z dziurą w ramieniu. Rano porucznik niczego nie pamięta.'; } return 'Druty jak druty. Wracasz cały. Porucznik już śpi.'; } },
+    { t: 'Udawaj, że poszedłeś', s: 'ryzyko: Nagana +, Koledzy +', fx() { if (rnd() < 0.2) { S.discipline += 1; return 'Wartownik cię widział za ziemianką. Nagana.'; } return 'Przeczekujesz pół godziny za workami z piaskiem. Melduje się: „Druty w porządku”.'; } },
+    { t: 'Rano kryj go przed kapitanem', s: 'Porucznik ++, będzie ci winien, ryzyko: Nagana +', fx() { const h = byName('Porucznik von Harn'); adj(h, 15); h.owe += 1; if (rnd() < 0.15) { S.discipline += 1; return 'Kapitan i tak się dowiedział. Obu was czeka rozmowa.'; } return 'Porucznik trzeźwieje i rozumie, co dla niego zrobiłeś. „Nie zapomnę, kapralu.” Nie jesteś kapralem. Jeszcze.'; } },
+  ] }; } },
+  { id: 'pass', when: () => loc() === 'tyl', make() { return { type: 'Tyły', from: 'Pisarz kompanii', title: 'Przepustka do miasta', body: 'Pisarz kompanii może wpisać ci trzydniową przepustkę. Za drobną opłatą, ma się rozumieć.', choices: [
+    { t: 'Zapłać 10 marek', s: '−10 marek, Stres −−−', cost: 10, fx() { S.stress -= 22; return 'Trzy dni w Ostrawie. Teatr, kąpiel, czysta pościel. Prawie zapominasz.'; } },
+    { t: 'Weź Tadka i zapłać za obu', s: '−18 marek, Stres −−, Relacja +++', cost: 18, fx() { S.stress -= 18; adj(byName('Tadek Kurek'), 25); return 'Tadek płacze na dworcu. Mówi, że to najlepsze trzy dni w jego życiu.'; } },
+    { t: 'Szkoda pieniędzy', s: '', fx() { return 'Zostajesz w koszarach.'; } },
+  ] }; } },
+  { id: 'medal', when: () => S.merit >= 6, make() { return { type: 'Propozycja', from: 'Porucznik von Harn', title: 'Raport z natarcia', body: 'Porucznik pisze raport. Chce, żebyś podpisał, że to on osobiście prowadził natarcie. W zamian wpisze cię do odznaczenia.', choices: [
+    { t: 'Podpisz', s: 'Zasługi ++, Porucznik ++, Koledzy −', fx() { S.merit += 5; adj(byName('Porucznik von Harn'), 15); S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, -8)); return 'Dostajesz krzyż. Chłopaki, którzy tam byli, wiedzą, jak było naprawdę.'; } },
+    { t: 'Odmów', s: 'Porucznik −−', fx() { adj(byName('Porucznik von Harn'), -18); return '„Szkoda. Naprawdę szkoda.” Odtąd porucznik patrzy na ciebie jak na problem.'; } },
+    { t: 'Powiedz kapitanowi', s: 'Kapitan +, Porucznik −−−', fx() { adj(byName('Kapitan Wolski'), 8); adj(byName('Porucznik von Harn'), -35); return 'Kapitan dziękuje ci sucho. Porucznik od dziś jest twoim wrogiem.'; } },
+  ] }; } },
+  { id: 'cold', front: true, make() { return { type: 'Front', from: 'Okop', title: 'Mróz', body: 'Woda w okopie zamarza nocą. Palce u stóp przestajesz czuć. Lewin ma wełniane rękawice i skarpety.', choices: [
+    { t: 'Kup (5 marek)', s: '−5 marek', cost: 5, fx() { S.flags.wool = true; return 'Ciepłe skarpety. Prawdziwy luksus.'; } },
+    { t: 'Wytrzymaj', s: 'Zdrowie −', fx() { hurt(6, 16, 'odmrożenia'); return 'Rano dwa palce są sine. Sanitariusz kręci głową.'; } },
+  ] }; } },
+  { id: 'friendDies', front: true, when: () => S.people.some(p => p.role === 'kolega' && p.alive && p.rel >= 30), make() { const c = pick(S.people.filter(p => p.role === 'kolega' && p.alive && p.rel >= 30)); return { type: 'Front', from: 'Okop', title: `${c.name} nie żyje`, body: `Snajper. Jedna kula. ${c.name} stał obok ciebie, kiedy to się stało. W jego kieszeni jest niedokończony list do żony.`, ref: c.id, choices: [
+    { t: 'Dokończ list i wyślij go wdowie', s: 'Stres + (mniej), Koledzy +', fx() { P(this.ref).alive = false; S.stress += 8; S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, 6)); return 'Piszesz, że nie cierpiał. Nie wiesz, czy to prawda.'; } },
+    { t: 'Schowaj list i idź dalej', s: 'Stres ++', fx() { P(this.ref).alive = false; S.stress += 16; return 'List leży w twoim plecaku. Nie możesz go wyrzucić ani wysłać.'; } },
+  ] }; } },
+  { id: 'prisoner', front: true, make() { return { type: 'Front', from: 'Sierżant Bratek', title: 'Jeniec', body: 'Złapali młodego żołnierza wroga. Mówisz trochę jego językiem. Bratek chce wiedzieć, kiedy będzie następny atak.', choices: [
+    { t: 'Daj mu papierosa i porozmawiaj', s: oddsText(0.5) + ', Zasługi +', fx() { if (rnd() < 0.5 + S.stats.ogl / 200) { S.merit += 4; adj(byName('Kapitan Wolski'), 6); return 'Chłopak się rozkleja i mówi wszystko. Atak jest w czwartek. Kapitan jest zachwycony.'; } return 'Uśmiecha się, pali i nic nie mówi.'; } },
+    { t: 'Zostaw go sierżantowi', s: 'Sierżant +, Stres +', fx() { adj(byName('Sierżant Bratek'), 5); S.stress += 8; S.merit += 1; return 'Wychodzisz z ziemianki. Słyszysz krzyki. Potem cisza.'; } },
+  ] }; } },
+  { id: 'clerk', when: () => loc() !== 'front', make() { return { type: 'Propozycja', from: 'Pisarz kompanii', title: 'Pomoc w kancelarii', body: 'Pisarz kompanii zachorował. Ktoś musi przez tydzień przepisywać raporty i sortować pocztę.', choices: [
+    { t: 'Zgłoś się', s: 'Pieniądze +4 marki, Wiedza o rywalach +', fx() { S.money += 4; rivals().forEach(r => { r.info += 2; }); const r = rivals().find(r => r.secret && !r.secret.known); if (r && rnd() < 0.5) { r.secret.known = true; return `W aktach znajdujesz notatkę: ${r.name} ${r.secret.text}.`; } return 'Czytasz opinie o wszystkich. Wiesz teraz, kto jak stoi u oficerów.'; } },
+    { t: 'Nie, dziękuję', s: '', fx() { return 'Niech przepisuje kto inny.'; } },
+  ] }; } },
+  { id: 'rivalGift', when: () => rivals().length, make() { const r = pick(rivals()); return { type: 'Prezent', from: r.name, title: 'Podejrzany prezent', body: `${r.name} wręcza ci paczkę papierosów i flaszkę. „Bez okazji. Zgoda buduje.”`, ref: r.id, choices: [
+    { t: 'Przyjmij', s: 'Relacja +, ryzyko: plotka o łapówkach', fx() { const r = P(this.ref); adj(r, 8); if (r.traits.loyalty < 0.4 && rnd() < 0.5) { superiors().forEach(p => adj(p, -5)); return `Tydzień później porucznik pyta cię, czy prawdą jest, że przyjmujesz prezenty od podwładnych. Ciekawe, kto mu powiedział.`; } return 'Papierosy są dobre. Może naprawdę chce zgody.'; } },
+    { t: 'Odmów grzecznie', s: 'Relacja −', fx() { adj(P(this.ref), -5); return '„Jak chcesz.” Uśmiech mu nie schodzi z twarzy, ale oczy już tak.'; } },
+  ] }; } },
+  { id: 'boardRumor', when: () => rivals().length, make() { const r = pick(rivals()); return { type: 'Plotka', from: 'Pisarz kompanii', title: 'Kto jest faworytem?', body: `Pisarz kompanii mruga do ciebie: „Na najbliższej komisji kapitan ma ponoć upatrzonego. I to nie ty.” Patrzy w stronę ${r.name}.`, ref: r.id, choices: [
+    { t: 'Postaw mu wódkę i wyciągnij więcej', s: '−3 marki, Wiedza o rywalu ++', cost: 3, fx() { const r = P(this.ref); r.info += 3; return `Okazuje się, że ${r.name} stoi u oficerów ${relWord(r.officerRel)}. Przynajmniej wiesz, na czym stoisz.`; } },
+    { t: 'Zignoruj, pewnie blefuje', s: '', fx() { return 'Plotki to waluta tej wojny. Większość jest fałszywa.'; } },
+  ] }; } },
+  // ======== NCO / officer problems ========
+  { id: 'sleepGuard', when: () => S.rank >= 2, make() { const c = comrade(); return { type: 'Dowodzenie', from: 'Ty', title: 'Zasnął na warcie', body: `Robiąc obchód, znajdujesz ${c.name} śpiącego na posterunku. Za to grozi sąd polowy.`, ref: c.id, choices: [
+    { t: 'Obudź go i nikomu nie mów', s: 'Relacja +++, będzie ci winien, ryzyko: Nagana +', fx() { const c = P(this.ref); adj(c, 25); c.owe += 2; if (rnd() < 0.15) { S.discipline += 1; return 'Porucznik i tak się dowiedział. Nagana dla was obu.'; } return 'Patrzy na ciebie z przerażeniem i wdzięcznością.'; } },
+    { t: 'Ukarz go sam: tydzień najgorszych robót', s: 'Przywództwo +, Relacja −', fx() { const c = P(this.ref); adj(c, -10); gain('przyw', 2); return 'Ludzie widzą, że trzymasz dyscyplinę. On sam trochę mniej cię lubi.'; } },
+    { t: 'Zamelduj', s: 'Oficerowie +, Koledzy −−', fx() { const c = P(this.ref); c.alive = false; superiors().forEach(p => adj(p, 5)); S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, -15)); return 'Zabierają go. W plutonie zapada cisza, kiedy wchodzisz.'; } },
+  ] }; } },
+  { id: 'supplies', when: () => S.rank >= 3, make() { return { type: 'Dowodzenie', from: 'Twoi ludzie', title: 'Brak butów w plutonie', body: 'Połowa twoich ludzi chodzi w przemoczonych, rozlatujących się butach. Oficjalny przydział ma przyjść za miesiąc. Może.', choices: [
+    { t: 'Przekup Lewina', s: '−15 marek, Koledzy ++', cost: 15, fx() { S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, 12)); adj(byName('Kwatermistrz Lewin'), 5); return 'Buty przychodzą w dwa dni. Ludzie zrobią dla ciebie wszystko.'; } },
+    { t: 'Ukradnij z magazynu innej kompanii', s: oddsText(0.6) + ', ryzyko: Nagana ++', fx() { if (rnd() < 0.6) { S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, 15)); return 'Nocna akcja godna medalu. Szkoda, że nikt go nie da.'; } S.discipline += 1.5; return 'Złapani. Nagana i potrącenie z żołdu.'; } },
+    { t: 'Złóż oficjalny wniosek i czekaj', s: 'Koledzy −', fx() { S.people.filter(p => p.role === 'kolega' && p.alive).forEach(p => adj(p, -5)); return 'Wniosek idzie w górę. Buty nie przychodzą.'; } },
+  ] }; } },
+  { id: 'mess', when: () => S.rank >= 6, make() { return { type: 'Oficerowie', from: 'Kasyno oficerskie', title: 'Składka do kasyna', body: 'Oficerowie batalionu zbierają składkę na kasyno. Ci, którzy nie płacą, nie są zapraszani na kolacje.', choices: [
+    { t: 'Zapłać 12 marek', s: '−12 marek, Oficerowie ++', cost: 12, fx() { superiors().forEach(p => adj(p, 7)); return 'Major nalewa ci koniak. Jesteś jednym z nich.'; } },
+    { t: 'Nie płać', s: 'Oficerowie −', fx() { superiors().forEach(p => adj(p, -6)); return 'Słyszysz za plecami słowo „parweniusz”.'; } },
+  ] }; } },
+  { id: 'raid', front: true, when: () => S.rank >= 4, make() { const f = S.people.find(p => p.alive && p.role === 'kolega' && p.rel >= 20); const r = pick(rivals().length ? rivals() : [comrade()]); return { type: 'Rozkaz', from: 'Kapitan Wolski', title: 'Kogo wysłać?', urgent: true, body: `Trzeba wysłać drużynę na nocny wypad po jeńców. Niebezpieczny. Możesz wybrać, kto poprowadzi: ${f ? f.name + ' (twój przyjaciel) albo ' : ''}${r.name}. Albo pójść sam.`, ref: f ? f.id : null, ref2: r.id, choices: [
+    { t: 'Poprowadź sam', s: 'Zasługi ++, ryzyko: Zdrowie −−', fx() { if (rnd() < 0.6) { S.merit += 7; return 'Wracasz z trzema jeńcami. Kapitan ściska ci rękę.'; } hurt(15, 40, 'wypad'); S.merit += 2; return 'Wypad kończy się w ogniu karabinu maszynowego. Ledwo wracasz.'; } },
+    { t: `Wyślij ${r.name}`, s: 'On może zdobyć zasługi… albo zginąć', fx() { const r = P(this.ref2); if (rnd() < 0.25) { r.alive = false; S.stress += 10; return `${r.name} nie wraca. Nie jest już twoim rywalem. Ta myśl cię brzydzi.`; } r.merit += 5; adj(r, -10); return `${r.name} wraca z jeńcami i chwałą. Wie, że chciałeś go się pozbyć.`; } },
+    ...(f ? [{ t: `Wyślij ${f.name}`, s: 'Ufasz mu, ale to twój przyjaciel', fx() { const f = P(this.ref); if (rnd() < 0.25) { f.alive = false; S.stress += 20; return `${f.name} nie wraca. To ty go wysłałeś.`; } adj(f, 8); S.merit += 3; return `${f.name} wraca cały. Sukces idzie na twoje konto.`; } }] : []),
+  ] }; } },
+];
+
+// =====================================================================
+// THE WEEK
+// =====================================================================
+function canEnd() { return !S.inbox.some(m => m.choices && !m.done) && !S.ended; }
+function endWeek() {
+  if (!canEnd()) return;
+  const L = loc(), out = [];
+  // actions
+  for (const a of S.plan) {
+    const A = ACTIONS.find(x => x.id === a.id);
+    if (A.cost && S.money < A.cost) { out.push(`${A.name}: zabrakło pieniędzy.`); continue; }
+    if (A.cost) S.money -= A.cost;
+    out.push(A.run(a.opt));
+  }
+  S.plan = [];
+  // money
+  S.money += PAY[S.rank];
+  if (S.debt > 0) { const i = Math.ceil(S.debt * 0.04); S.debt += i; S.stress += 2; if (S.debt > 80) { adj(byName('Kwatermistrz Lewin'), -5); S.stress += 4; } }
+  (S.flags.repay || []).filter(r => r.w <= S.week).forEach(r => { const p = P(r.id); if (p && p.alive) { S.money += 8; adj(p, 4); out.push(`${p.name} oddaje ci pożyczkę.`); } });
+  S.flags.repay = (S.flags.repay || []).filter(r => r.w > S.week);
+  for (const d of debtors()) if (rnd() < 0.08 + d.traits.loyalty * 0.22 + Math.max(0, d.rel) / 400) { const a = Math.min(d.lent, rint(3, 8)); repayFrom(d, a); adj(d, 2); out.push(`${d.name} oddaje ci ${a} marek${d.lent ? ` (zostało ${d.lent})` : ', dług spłacony'}.`); }
+  if (S.flags.biz && S.week >= S.flags.biz.w) { if (S.flags.biz.ok) { S.money += 20; out.push('Lewin dyskretnie oddaje ci 20 marek. Interes się udał.'); } else if (rnd() < 0.5) { S.discipline += 1; out.push('Interes Lewina wyszedł na jaw. Twoje nazwisko też. Nagana, a pieniędzy brak.'); } else out.push('„Towar przepadł, panie kochany.” Pieniędzy nie zobaczysz.'); S.flags.biz = null; }
+  // location effects
+  if (L === 'front') { S.stress += 7; if (rnd() < 0.12 * (S.flags.boots ? 0.7 : 1)) out.push('Snajper. ' + `Kula trafia cię w hełm. −${hurt(5, 20, 'snajper')} zdrowia.`); }
+  if (L === 'odwod') { S.stress += 1; S.health = clamp(S.health + 4, 0, 100); }
+  if (L === 'tyl') { S.stress -= 8; S.health = clamp(S.health + 8, 0, 100); }
+  const friends = S.people.filter(p => p.alive && p.rel >= 40).length; S.stress -= friends * 1.5;
+  S.stress = clamp(S.stress, 0, 100);
+  // rivals live their own lives
+  for (const r of rivals()) {
+    const L2 = loc();
+    if (rnd() < 0.45 + r.traits.ambition * 0.3) r.merit += L2 === 'front' ? rint(3, 7) : rint(1, 4);
+    if (rnd() < r.traits.ambition * 0.25) r.officerRel += rint(2, 5); // they network too
+    r.officerRel += Math.round((r.stats.ogl - 40) / 15 + gauss() * 3);
+    if (rnd() < 0.3) r.stats[pick(Object.keys(STATS))] += rint(1, 3);
+    if (L2 === 'front' && rnd() < 0.025) { r.alive = false; out.push(`${r.name} zginął na froncie.`); }
+    if (r.ally && r.traits.loyalty < 0.4 && rnd() < 0.15) { r.ally = false; superiors().forEach(p => adj(p, -5)); adj(r, -20); out.push(`${r.name} zdradził wasz układ i obgadał cię przed porucznikiem.`); }
+    if (r.betrayed && rnd() < 0.08) { r.betrayed = false; adj(r, -35); out.push(`${r.name} zorientował się, że go wykorzystujesz.`); }
+    if (r.ally) r.info = Math.min(r.info + 1, 6);
+  }
+  out.forEach(t => log(t));
+  // endings
+  if (S.health <= 0) return finish('dead');
+  if (S.discipline >= 5) return finish('court');
+  if (S.stress >= 100) { S.breakdowns++; if (S.breakdowns >= 2) return finish('breakdown'); S.stress = 45; S.merit = Math.max(0, S.merit - 5); superiors().forEach(p => adj(p, -6)); log('Załamanie nerwowe. Dwa tygodnie w szpitalu. Oficerowie patrzą na ciebie inaczej.'); }
+  // promotion board on the rear week
+  const boardNow = L === 'tyl';
+  if (boardNow) { if ((S.discAt || 0) === S.discipline) S.discipline = Math.max(0, S.discipline - 0.5); S.discAt = S.discipline; } // nagany slowly fade if you behave
+  S.week++;
+  S.summary = out;
+  if (boardNow) board();
+  newEvents();
+  if (S.week > 156 && !S.ended) return finish('peace');
+  save(); render();
+  if (!boardNow) showSummary(out);
+}
+function newEvents() {
+  const L = loc(), n = L === 'front' ? rint(2, 3) : rint(1, 2);
+  const pool = EVENTS.filter(e => (!e.front || L === 'front') && (!e.when || e.when()) && (S.seen[e.id] || -99) < S.week - 9);
+  for (let i = 0; i < n && pool.length; i++) {
+    const fresh = pool.filter(x => !S.seen[x.id]); const from = fresh.length && rnd() < 0.7 ? fresh : pool;
+    const e = from[Math.floor(rnd() * from.length)]; pool.splice(pool.indexOf(e), 1);
+    S.seen[e.id] = S.week;
+    try { addMail(Object.assign({ evt: e.id }, e.make())); } catch (err) { console.warn('event skipped', e.id, err); }
+  }
+  if (S.flags.schoolLater && S.week >= S.flags.schoolLater && !S.school) { S.flags.schoolLater = 0; S.seen.school = -99; }
+}
+
+// ---- promotion board: you vs rivals of the same rank, judged by superiors
+function boardScore(o) {
+  const sup = superiors();
+  if (o === 'me') {
+    const comp = (S.stats.takt + S.stats.przyw + S.stats.strz) / 3;
+    const rel = sup.reduce((a, p) => a + p.rel, 0) / Math.max(1, sup.length);
+    return { merit: S.merit * 1.4, comp: comp * 0.6, rel: rel * 0.45, disc: -S.discipline * 12, luck: gauss() * 8 };
+  }
+  const comp = (o.stats.takt + o.stats.przyw + o.stats.strz) / 3;
+  return { merit: o.merit * 1.4, comp: comp * 0.6, rel: o.officerRel * 0.45, disc: 0, luck: gauss() * 8 };
+}
+const total = s => Object.values(s).reduce((a, b) => a + b, 0);
+function board() {
+  const cands = rivals().filter(r => r.rank === S.rank);
+  while (cands.length < 2) { const r = newRival(S.rank); S.people.push(r); cands.push(r); }
+  const blocked = S.rank === 5 && !S.school;
+  const rows = [{ who: 'me', name: 'Ty', s: boardScore('me') }].concat(cands.map(r => ({ who: r, name: r.name, s: boardScore(r) })));
+  rows.forEach(r => r.t = total(r.s) + (r.who === 'me' && blocked ? -999 : 0));
+  rows.sort((a, b) => b.t - a.t);
+  const win = rows[0];
+  let text;
+  if (win.who === 'me') {
+    S.rank++; S.merit = Math.round(S.merit * 0.3);
+    text = `Komisja awansuje cię na stopień: ${RANKS[S.rank]}.`;
+    // a beaten rival who hated you stays a problem; one who liked you remembers it
+    cands.forEach(r => { adj(r, r.ally ? 5 : -10); });
+    if (S.rank >= 9) { log(text); S.lastBoard = { rows, text, win: true }; finish('major'); return; }
+    // the old sergeant now answers to you, or nearly
+    S.people.forEach(p => { if (p.role === 'przełożony' && p.rank <= S.rank) { p.role = 'podwładny'; } });
+    // new rivals at your new rank
+    const already = rivals().filter(r => r.rank === S.rank).length;
+    for (let i = already; i < 2; i++) S.people.push(newRival(S.rank));
+  } else {
+    const r = win.who; r.rank++; r.merit = Math.round(r.merit * 0.3);
+    if (r.rank > S.rank) { r.rival = false; r.role = 'przełożony'; r.rel = r.rel; }
+    text = blocked ? `Bez szkoły oficerskiej nie mogłeś awansować. Awans dostaje ${r.name}.` : `Awans dostaje ${r.name}. Teraz jest twoim przełożonym, a pamięta, jak go traktowałeś.`;
+    S.stress = clamp(S.stress + 8, 0, 100);
+    const left = rivals().filter(x => x.rank === S.rank).length;
+    for (let i = left; i < 2; i++) { const n = newRival(S.rank); S.people.push(n); log(`Do kompanii dołącza ${n.name}. On też chce awansu.`); }
+  }
+  log(text);
+  S.lastBoard = { rows, text, win: win.who === 'me' };
+  S.boards.push({ w: S.week, win: win.who === 'me', rank: S.rank });
+  S.pendingBoard = true;
+}
+
+function finish(kind) {
+  const T = {
+    dead: ['Poległ', `Zginąłeś w ${S.week}. tygodniu wojny w stopniu: ${RANKS[S.rank].toLowerCase()}. Tadek wysłał twojej matce list. Nie napisał, jak to było.`],
+    court: ['Sąd polowy', `Za dużo nagan. Zostajesz zdegradowany i wydalony z armii w ${S.week}. tygodniu.`],
+    breakdown: ['Zwolniony ze służby', 'Drugie załamanie nerwowe. Lekarz pisze w aktach: „niezdolny do służby”. Wracasz do domu, ale wojna nie wraca do domu razem z tobą, tylko zostaje w tobie.'],
+    major: ['Dowodzisz batalionem', `Major ${S.player}. Doszedłeś na szczyt w ${S.week} tygodni. Ilu ludzi wciąż mówi ci po imieniu?`],
+    peace: ['Koniec wojny', `Wojna się skończyła. Wracasz jako ${RANKS[S.rank].toLowerCase()}. Żywy.`],
+  }[kind];
+  S.ended = { kind, title: T[0], text: T[1], week: S.week, rank: S.rank };
+  store.set('best', Math.max(store.get('best', 0), S.rank));
+  save(); render();
+}
+
+// =====================================================================
+// RENDERING
+// =====================================================================
+function save() { store.set('save', S); }
+function header() {
+  const st = S.stress, sc = st > 70 ? 'var(--red)' : st > 45 ? '#c9a24a' : 'var(--green)';
+  $('hdr').innerHTML = `
+    <span class="logo">SZLIFY</span>
+    <div class="hstat"><small>Tydzień</small><b class="num">${S.week} · ${LOCS[loc()].split(' – ')[0]}</b></div>
+    <div class="hstat"><small>Stopień</small><b>${RANKS[S.rank]}</b></div>
+    <div class="hstat"><small>Pieniądze</small><b class="num">${S.money} mk${S.debt ? ` <span style="color:var(--red)">(dług ${S.debt})</span>` : ''}</b></div>
+    <div class="hstat"><small>Zdrowie</small><div class="bar"><i style="width:${S.health}%;background:var(--green)"></i></div></div>
+    <div class="hstat"><small>Stres</small><div class="bar"><i style="width:${st}%;background:${sc}"></i></div></div>
+    <div class="hstat"><small>Nagany</small><b class="num">${Math.floor(S.discipline)} / 5</b></div>`;
+}
+const TABS = [['inbox', 'Skrzynka'], ['plan', 'Plan tygodnia'], ['people', 'Ludzie'], ['me', 'Ja'], ['career', 'Kariera'], ['money', 'Finanse'], ['log', 'Dziennik']];
+function nav() {
+  const open = S.inbox.filter(m => m.choices && !m.done).length;
+  $('nav').innerHTML = TABS.map(([id, n]) => `<button class="${S.tab === id ? 'on' : ''}" data-tab="${id}">${n}${id === 'inbox' && open && !S.ended ? ` <span class="cnt">${open}</span>` : id === 'plan' ? ` <span class="num" style="color:var(--dim)">${S.plan.length}/3</span>` : ''}</button>`).join('');
+}
+function footer() {
+  const open = S.inbox.filter(m => m.choices && !m.done).length;
+  $('ftr').innerHTML = S.ended ? `<span>${esc(S.ended.title)}</span><button class="btn" data-act="new">Nowa kariera</button>`
+    : `<span style="color:var(--dim)">${open ? `Masz ${open} spraw${open === 1 ? 'ę' : 'y'} do rozstrzygnięcia w skrzynce.` : S.plan.length < 3 ? `Zaplanowane działania: ${S.plan.length}/3.` : 'Wszystko gotowe.'}</span>
+       <button class="btn" data-act="end" ${canEnd() ? '' : 'disabled'}>Zakończ tydzień →</button>`;
+}
+let timers = [];
+function viewInbox() {
+  const items = S.inbox.slice(0, 30);
+  return `<h2>Skrzynka</h2><p class="lead">${esc(LOCS[loc()])}. Rozkazy, plotki i listy z tego tygodnia.</p><div class="cards">` + items.map(m => {
+    const urgent = m.urgent && !m.done && S.stress > 60;
+    return `<article class="paper" data-mail="${m.id}">
+      <div class="meta"><span>${esc(m.type)} · od: ${esc(m.from)}</span><span>tydzień ${m.week}</span></div>
+      ${m.done && m.choices ? '<span class="stamp">ZAŁATWIONE</span>' : ''}
+      <h3>${esc(m.title)}</h3><p>${esc(m.body)}</p>
+      ${urgent ? `<div style="font-size:12px;color:var(--red)">Ręce ci drżą. Masz mało czasu na decyzję.</div><div class="timer"><i id="t_${m.id}" style="width:100%"></i></div>` : ''}
+      ${m.choices && !m.done ? `<div class="choices">${m.choices.map((c, i) => `<button data-choice="${m.id}:${i}">${esc(c.t)}${c.cost ? ` (${c.cost} mk)` : ''}${c.s ? `<small>${esc(c.s)}</small>` : ''}</button>`).join('')}</div>` : ''}
+      ${m.result ? `<div class="result">${esc(m.result)}</div>` : ''}
+    </article>`;
+  }).join('') + '</div>';
+}
+function startTimers() {
+  timers.forEach(clearInterval); timers = [];
+  S.inbox.filter(m => m.urgent && !m.done && S.stress > 60).forEach(m => {
+    const total = Math.round(14 - (S.stress - 60) / 6) * 1000, t0 = Date.now();
+    const id = setInterval(() => {
+      const el = $('t_' + m.id), k = 1 - (Date.now() - t0) / total;
+      if (el) el.style.width = Math.max(0, k * 100) + '%';
+      if (k <= 0) { clearInterval(id); if (!m.done) choose(m.id, m.choices.length - 1, true); }
+    }, 200);
+    timers.push(id);
+  });
+}
+function choose(mid, i, frozen) {
+  const m = S.inbox.find(x => x.id === mid); if (!m || m.done) return;
+  // the choice functions live in code, so rebuild them from the event definition
+  const c = m.choices[i];
+  if (c.cost && S.money < c.cost) { m.result = 'Nie masz tyle pieniędzy.'; render(); return; }
+  if (c.cost) S.money -= c.cost;
+  const fx = EVENT_FX[m.id] && EVENT_FX[m.id][i];
+  let res = fx ? fx.call(m) : 'Sprawa załatwiona.';
+  if (frozen) res = 'Zamarłeś. Ktoś zdecydował za ciebie. ' + res;
+  m.done = true; m.result = res; S.stress = clamp(S.stress, 0, 100);
+  log(`<b>${esc(m.title)}</b>: ${esc(res)}`);
+  if (S.health <= 0) return finish('dead');
+  if (S.discipline >= 5) return finish('court');
+  save(); render();
+}
+
+function rehydrate() {
+  // after a reload, rebuild open events from their definitions (same text, fresh fx)
+  for (const m of S.inbox) if (m.choices && !m.done && !EVENT_FX[m.id]) {
+    const e = EVENTS.find(x => x.id === m.evt);
+    if (!e) { m.done = true; continue; }
+    const fresh = e.make();
+    EVENT_FX[m.id] = fresh.choices.map(c => c.fx);
+    m.ref = fresh.ref; m.pr = fresh.pr; m.title = fresh.title; m.body = fresh.body; m.choices = fresh.choices.map(c => ({ t: c.t, s: c.s, cost: c.cost }));
+  }
+}
+
+function personOptions(filter) { return S.people.filter(p => p.alive && filter(p)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join(''); }
+function viewPlan() {
+  const L = loc();
+  const slots = [0, 1, 2].map(i => { const a = S.plan[i]; if (!a) return '<div class="slot">wolny czas</div>'; const A = ACTIONS.find(x => x.id === a.id); const o = a.opt ? (STATS[a.opt] || (P(a.opt) || {}).name || '') : ''; return `<div class="slot full"><span><b>${esc(A.name)}</b>${o ? ' · ' + esc(o) : ''}</span><button data-unplan="${i}" aria-label="Usuń">×</button></div>`; }).join('');
+  const acts = ACTIONS.filter(A => !A.front || L === 'front').map(A => {
+    let sel = '';
+    if (A.opt === 'stat') sel = `<select id="o_${A.id}">${Object.entries(STATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`;
+    if (A.opt === 'person') sel = `<select id="o_${A.id}">${personOptions(p => true)}</select>`;
+    if (A.opt === 'superior') sel = `<select id="o_${A.id}">${personOptions(p => p.role === 'przełożony')}</select>`;
+    if (A.opt === 'debtor') { const o = personOptions(p => p.lent > 0); if (!o) return ''; sel = `<select id="o_${A.id}">${o}</select>`; }
+    if (A.opt === 'rival') { const o = personOptions(p => p.rival); if (!o) return ''; sel = `<select id="o_${A.id}">${o}</select>`; }
+    if (A.id === 'repay' && !S.debt) return '';
+    return `<div class="act"><b>${esc(A.name)}</b><small>${esc(A.desc)}</small><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${sel}<button class="btn ghost" data-plan="${A.id}" ${S.plan.length >= 3 ? 'disabled' : ''}>Dodaj</button></div></div>`;
+  }).join('');
+  return `<h2>Plan tygodnia</h2><p class="lead">Masz czas na trzy rzeczy. Wszystko dzieje się po kliknięciu „Zakończ tydzień”.</p><div class="slots">${slots}</div><div class="plan">${acts}</div>`;
+}
+function relBar(v) { const w = Math.abs(v) / 2; return `<span class="relbar"><i style="left:${v < 0 ? 50 - w : 50}%;width:${w}%;background:${v < 0 ? 'var(--red)' : 'var(--green)'}"></i></span>`; }
+function viewPeople() {
+  const rows = S.people.filter(p => p.alive).map(p => {
+    const tr = Object.keys(p.traits).filter(k => p.known[k]).map(k => p.traits[k] > 0.5 ? TRAITS[k][0] : TRAITS[k][1]);
+    const fuzzy = p.info >= 2 || p.rel >= 25 || p.rel <= -25;
+    const relShown = fuzzy ? relWord(p.rel) : '?';
+    const owe = [p.lent > 0 ? `pożyczył od ciebie ${p.lent} mk` : '', p.owe > 0 ? `winien ci przysługę${p.owe > 1 ? ' (dużą)' : ''}` : p.owe < 0 ? 'jesteś mu winien przysługę' : ''].filter(Boolean).join(', ');
+    return `<tr><td><b>${esc(p.name)}</b><br><small style="color:var(--dim)">${esc(p.role)} · ${RANKS[Math.min(p.rank, 9)].toLowerCase()}${p.ally ? ' · sojusznik' : ''}</small></td>
+      <td><span class="rel">${fuzzy ? relBar(p.rel) : '<span class="relbar"></span>'} ${esc(relShown)}</span></td>
+      <td>${tr.length ? tr.map(t => `<span class="tag">${esc(t)}</span>`).join(' ') : '<span style="color:var(--dim)">mało o nim wiesz</span>'}${p.secret && p.secret.known ? `<br><small style="color:var(--red)">wiesz, że ${esc(p.secret.text)}</small>` : ''}</td>
+      <td>${esc(owe)}</td></tr>`;
+  }).join('');
+  return `<h2>Ludzie</h2><p class="lead">To, co o nich wiesz. Prawdziwe nastawienie widzisz dopiero, gdy kogoś dobrze poznasz albo wyraźnie cię lubi lub nienawidzi.</p>
+    <div class="scroll"><table><thead><tr><th>Osoba</th><th>Nastawienie do ciebie</th><th>Co o nim wiesz</th><th>Przysługi</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function rangeBar(lo, hi) { return `<span class="range"><i style="left:${lo}%;width:${Math.max(2, hi - lo)}%"></i></span>`; }
+function viewMe() {
+  const rows = Object.entries(STATS).map(([k, n]) => {
+    const v = S.stats[k], w = S.know[k], c = clamp(v + Math.round(Math.sin(k.length * 7 + S.week) * w / 3), 0, 100);
+    const lo = clamp(c - w / 2, 0, 100), hi = clamp(c + w / 2, 0, 100);
+    return `<tr><td>${n}</td><td><b>${skillSpan(lo, hi)}</b></td></tr>`;
+  }).join('');
+  return `<h2>Ja: ${RANKS[S.rank].toLowerCase()} ${esc(S.player)}</h2><p class="lead">Nie znasz siebie dokładnie. To twoje przeczucia. Przełożeni powiedzą ci więcej, jeśli poprosisz ich o opinię.</p>
+    <div class="grid2"><div class="box"><h4>Umiejętności (twoja ocena)</h4><table>${rows}</table></div>
+    <div class="box"><h4>Stan</h4><p>Zdrowie: <b>${S.health > 80 ? 'dobre' : S.health > 55 ? 'poobijany' : S.health > 30 ? 'ranny' : 'ciężko ranny'}</b><br>Stres: <b>${S.stress < 25 ? 'spokojny' : S.stress < 50 ? 'napięty' : S.stress < 75 ? 'roztrzęsiony' : 'na granicy'}</b> ${S.stress > 70 ? '– na froncie zaczniesz zamierać przy decyzjach' : S.stress > 45 ? '– szacunki ryzyka są mniej pewne' : ''}<br>Załamania: <b class="num">${S.breakdowns}</b> (drugie kończy służbę)<br>Nagany: <b class="num">${Math.floor(S.discipline)}</b> (pięć to sąd polowy, bez nowych wpadek znikają powoli)<br>Szkoła oficerska: <b>${S.school ? 'tak' : 'nie'}</b></p></div></div>`;
+}
+function viewCareer() {
+  const lad = RANKS.map((r, i) => `<div class="${i === S.rank ? 'now' : i < S.rank ? 'done' : ''}">${r} <span class="num" style="float:right">${PAY[i]} mk/tydz.</span></div>`).join('');
+  const weeksTo = (6 - ((S.week - 1) % 6)) % 6 || 6;
+  const rv = rivals().filter(r => r.rank === S.rank).map(r => {
+    const w = Math.max(8, 40 - r.info * 6);
+    const comp = Math.round((r.stats.takt + r.stats.przyw + r.stats.strz) / 3), m = r.merit;
+    const off = r.officerRel, offWord = r.info >= 3 ? relWord(off) : 'nie wiadomo';
+    return `<tr><td><b>${esc(r.name)}</b>${r.ally ? ' <span class="tag">sojusznik</span>' : ''}</td><td>${skillSpan(clamp(comp - w / 2, 0, 100), clamp(comp + w / 2, 0, 100))}</td><td>${r.info >= 2 ? meritWord(m) : 'nie wiadomo'}</td><td>${esc(offWord)}</td></tr>`;
+  }).join('');
+  const lb = S.lastBoard ? `<div class="box" style="margin-top:16px"><h4>Ostatnia komisja</h4><p>${esc(S.lastBoard.text)}</p></div>` : '';
+  return `<h2>Kariera</h2><p class="lead">Komisja awansowa za ${weeksTo} tydz. (tydzień na tyłach). Decydują zasługi, opinia przełożonych i ich sympatia. Konkurujesz z ludźmi w tym samym stopniu.</p>
+    <div class="grid2"><div class="box"><h4>Rywale do awansu (to, co o nich wiesz)</h4><div class="scroll"><table><thead><tr><th>Kto</th><th>Kompetencje</th><th>Zasługi</th><th>Oficerowie o nim</th></tr></thead><tbody>${rv || '<tr><td colspan=4>brak</td></tr>'}</tbody>
+    <tr class="me"><td><b>Ty</b></td><td colspan="3">zasługi: <b>${meritWord(S.merit)}</b>, średnia sympatia przełożonych: <b>${relWord(superiors().reduce((a, p) => a + p.rel, 0) / Math.max(1, superiors().length))}</b></td></tr></table></div>
+    <p style="color:var(--dim);font-size:13px">Im więcej o kimś wiesz (rozmowy, wypytywanie, sojusz), tym pewniejsza ocena.</p></div>
+    <div class="box"><h4>Szczeble</h4><div class="ladder">${lad}</div></div></div>${lb}`;
+}
+function viewMoney() {
+  const L = loc(), costs = L === 'front' ? 'Na froncie łatwo o rany. Buty, łapówki dla sanitariusza i karty potrafią zjeść żołd.' : '';
+  return `<h2>Finanse</h2><p class="lead">Żołd wpływa co tydzień. Dług rośnie o 4% tygodniowo i podnosi stres.</p>
+    <div class="grid2"><div class="box"><h4>Stan</h4><table><tr><td>Gotówka</td><td class="num">${S.money} mk</td></tr><tr><td>Żołd</td><td class="num">+${PAY[S.rank]} mk / tydz.</td></tr><tr><td>Dług u kwatermistrza</td><td class="num" style="color:${S.debt ? 'var(--red)' : 'inherit'}">${S.debt} mk</td></tr><tr><td>Pożyczone innym</td><td class="num">${debtors().reduce((a, p) => a + p.lent, 0)} mk</td></tr><tr><td>Odsetki</td><td class="num">${S.debt ? '−' + Math.ceil(S.debt * 0.04) : 0} mk / tydz.</td></tr></table></div>
+    <div class="box"><h4>Na co idą pieniądze</h4><p style="color:var(--dim)">Prezenty dla właściwych ludzi, listy do domu, karty, buty spod lady, szkoła oficerska (60 mk). ${costs}</p></div></div>`;
+}
+function viewLog() { return `<h2>Dziennik</h2><ul class="log">${S.log.map(l => `<li><span class="num" style="color:var(--khaki)">t.${l.w}</span> ${l.t.replace(/<(?!\/?b>)[^>]*>/g, '')}</li>`).join('')}</ul>`; }
+function viewEnd() {
+  const e = S.ended;
+  return `<div class="paper" style="max-width:700px"><span class="stamp">${e.kind === 'major' || e.kind === 'peace' ? 'KONIEC SŁUŻBY' : 'AKTA ZAMKNIĘTE'}</span><h3 style="padding-right:150px">${esc(e.title)}</h3><p>${esc(e.text)}</p>
+    <p>Najwyższy stopień: ${RANKS[e.rank]}. Tygodnie służby: ${e.week}. Komisje: ${S.boards.length}, wygrane: ${S.boards.filter(b => b.win).length}.</p>
+    <p>Ludzie, którzy cię lubili: ${S.people.filter(p => p.alive && p.rel >= 30).map(p => p.name).join(', ') || 'nikt'}.</p>
+    <div class="choices"><button data-act="copy">Skopiuj wynik</button><button data-act="new">Nowa kariera</button></div></div>`;
+}
+function render() {
+  header(); nav(); footer();
+  const v = S.ended && S.tab === 'inbox' ? viewEnd() : { inbox: viewInbox, plan: viewPlan, people: viewPeople, me: viewMe, career: viewCareer, money: viewMoney, log: viewLog }[S.tab]();
+  $('main').innerHTML = v;
+  if (S.tab === 'inbox' && !S.ended) startTimers(); else { timers.forEach(clearInterval); timers = []; }
+  if (S.pendingBoard) { S.pendingBoard = false; showBoard(); }
+}
+function modal(html) { const m = $('modal'); m.innerHTML = html; m.classList.add('on'); const b = m.querySelector('button'); b && b.focus(); }
+function closeModal() { $('modal').classList.remove('on'); }
+function showSummary(out) {
+  if (!out.length) return;
+  modal(`<div class="paper"><div class="meta"><span>Raport tygodniowy</span><span>tydzień ${S.week - 1}</span></div><h3>Co się wydarzyło</h3>${out.map(t => `<p>${esc(t)}</p>`).join('')}<p>Następny tydzień: ${esc(LOCS[loc()])}.</p><div class="choices"><button data-act="close">Dalej</button></div></div>`);
+}
+function showBoard() {
+  const b = S.lastBoard; if (!b) return;
+  const rows = b.rows.map((r, i) => `<tr${r.who === 'me' ? ' class="me"' : ''}><td>${i + 1}.</td><td>${esc(r.name)}</td><td>${r.who === 'me' ? `${meritWord(r.s.merit / 1.4)}, przełożeni: ${relWord(r.s.rel / 0.45)}${r.s.disc ? ', nagany ciążą' : ''}` : 'nie wiesz, czym ich przekonał'}</td></tr>`).join('');
+  modal(`<div class="paper"><div class="meta"><span>Komisja awansowa</span><span>tydzień ${S.week - 1}</span></div><span class="stamp">${b.win ? 'AWANS' : 'ODRZUCONO'}</span><h3>Decyzja komisji</h3><p>${esc(b.text)}</p>
+    <table style="color:var(--ink)"><tbody>${rows}</tbody></table><div class="choices"><button data-act="close">Dalej</button></div></div>`);
+}
+
+// ---- events
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; save(); render(); return; }
+  if (t.dataset.choice) { const [mid, i] = t.dataset.choice.split(':'); choose(mid, +i); return; }
+  if (t.dataset.plan) { const A = ACTIONS.find(x => x.id === t.dataset.plan); const sel = $('o_' + A.id); if (S.plan.length < 3) S.plan.push({ id: A.id, opt: sel ? sel.value : null }); save(); render(); return; }
+  if (t.dataset.unplan) { S.plan.splice(+t.dataset.unplan, 1); save(); render(); return; }
+  const a = t.dataset.act;
+  if (a === 'end') endWeek();
+  if (a === 'close') closeModal();
+  if (a === 'new') { closeModal(); newGame(); S.tab = 'inbox'; render(); }
+  if (a === 'copy') { const s = `SZLIFY: ${S.ended.title}. Stopień: ${RANKS[S.ended.rank]}, ${S.ended.week} tygodni wojny.`; navigator.clipboard.writeText(s).then(() => { t.textContent = 'Skopiowano!'; }, () => { t.textContent = s; }); }
+});
+addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// ---- boot
+const saved = store.get('save', null);
+const hot = window.claude?.hot;
+function start(data) {
+  const src = (data && data.week) ? data : saved;
+  if (src && src.week) { S = src; rehydrate(); } else newGame();
+  render();
+}
+hot?.snapshot?.(() => S);
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? null);
+if (location.search.includes('debug')) window.__Z = { get S() { return S; }, endWeek, choose, ACTIONS, render, EVENT_FX };
+}
+</script>
+</body>
+</html>

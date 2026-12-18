@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rigged</title>
+<meta name="claude:search" content="Rigged is a pixel-art rage game in the spirit of The Password Game: you play blackjack against a smug dealer, and every time you win he writes a new absurd house rule into the rulebook. Soak your cards in spirits, tip the dealer, keep a prime total, shoot first, set the cards on fire, then put them out, and obey every rule at once to beat the casino.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#120a10;overflow:hidden;color-scheme:dark}
+body{display:grid;place-items:center}
+#wrap{position:relative}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#msg{position:absolute;display:none;box-sizing:border-box;border:2px solid #fee761;background:#1a1c2c;color:#f4f4f4;font-family:"Pixelify Sans",monospace;outline:none;padding:0 .5em}
+#msg:focus{border-color:#63c74d}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="c" width="640" height="360" aria-label="Rigged: blackjack where the dealer keeps adding rules"></canvas>
+<input id="msg" maxlength="80" autocomplete="off" spellcheck="false" placeholder="say something to Vinnie..." aria-label="Message to the dealer">
+</div>
+<script>
+{
+// =====================================================================
+// RIGGED - blackjack where every win adds a new, dumber house rule.
+// =====================================================================
+const C = document.getElementById('c'), X = C.getContext('2d'), MSG = document.getElementById('msg');
+const W = 640, H = 360, F = '"Pixelify Sans", monospace';
+const POSTHOG_KEY = '', POSTHOG_URL = 'https://eu.i.posthog.com/batch/';
+let SCALE = 1;
+function fit() {
+  SCALE = Math.max(0.5, Math.min(innerWidth / W, innerHeight / H));
+  C.style.width = Math.floor(W * SCALE) + 'px'; C.style.height = Math.floor(H * SCALE) + 'px';
+  Object.assign(MSG.style, { left: 8 * SCALE + 'px', top: 326 * SCALE + 'px', width: 228 * SCALE + 'px', height: 26 * SCALE + 'px', fontSize: Math.max(12, 13 * SCALE) + 'px' });
+}
+addEventListener('resize', fit); fit();
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('rigged2_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('rigged2_' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const T = {
+  id: store.get('id', null) || (Math.random().toString(36).slice(2) + Date.now().toString(36)), q: [],
+  track(ev, p = {}) { if (!POSTHOG_KEY) return; this.q.push({ event: ev, timestamp: new Date().toISOString(), properties: Object.assign({ distinct_id: this.id, game: 'rigged', version: '2.0', lang: navigator.language }, p) }); },
+  flush() { if (!POSTHOG_KEY || !this.q.length) return; const batch = this.q.splice(0, 50); fetch(POSTHOG_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ api_key: POSTHOG_KEY, batch }) }).catch(() => this.q.unshift(...batch)); },
+};
+store.set('id', T.id); setInterval(() => T.flush(), 15000);
+
+// ------------------------------------------------------------- audio
+let AC = null, sfxBus, musBus, soundMode = store.get('sound', 0), noiseBuf = null;
+function audioInit() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = AC.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.15;
+    const m = AC.createGain(); m.gain.value = 0.55; comp.connect(m); m.connect(AC.destination);
+    sfxBus = AC.createGain(); sfxBus.connect(comp); musBus = AC.createGain(); musBus.connect(comp);
+    applySound(); startMusic();
+  } catch (e) { AC = null; }
+}
+function applySound() { if (!AC) return; sfxBus.gain.value = soundMode === 2 ? 0 : 0.32; musBus.gain.value = soundMode === 0 ? 0.1 : 0; }
+function tone(f, dur, type = 'square', vol = 0.3, slide = 0, delay = 0, bus = sfxBus) {
+  if (!AC) return; const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.linearRampToValueAtTime(Math.max(30, f + slide), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol = 0.3, delay = 0, freq = 2000, bus = sfxBus) {
+  if (!AC) return;
+  if (!noiseBuf) { noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = AC.currentTime + delay, s = AC.createBufferSource(), g = AC.createGain(), fl = AC.createBiquadFilter();
+  s.buffer = noiseBuf; fl.type = 'bandpass'; fl.frequency.value = freq; fl.Q.value = 0.8;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(bus); s.start(t); s.stop(t + dur + 0.02);
+}
+const SFX = {
+  card() { noise(0.06, 0.5, 0, 3500); }, click() { tone(900, 0.03, 'square', 0.12); },
+  chip() { tone(2400, 0.05, 'square', 0.12); tone(3200, 0.05, 'square', 0.08, 0, 0.04); },
+  win() { [392, 523, 659, 784].forEach((f, i) => tone(f, 0.14, 'triangle', 0.3, 0, i * 0.08)); },
+  lose() { [330, 311, 294, 262].forEach((f, i) => tone(f, 0.22, 'square', 0.16, -10, i * 0.16)); },
+  violate() { tone(160, 0.4, 'sawtooth', 0.28, -40); tone(170, 0.4, 'sawtooth', 0.22, -40); noise(0.2, 0.3, 0, 500); },
+  scribble() { for (let i = 0; i < 7; i++) noise(0.05, 0.35, i * 0.07, 2500 + Math.random() * 2000); },
+  pour() { noise(0.5, 0.25, 0, 900); tone(500, 0.3, 'sine', 0.06, 200); },
+  fire() { noise(0.4, 0.4, 0, 400); noise(0.3, 0.2, 0.1, 1200); },
+  hiss() { noise(0.6, 0.45, 0, 6000); }, bang() { noise(0.4, 0.9, 0, 300); tone(80, 0.3, 'sine', 0.6, -50); },
+  ding() { tone(1568, 0.25, 'sine', 0.25); }, tick() { tone(1800, 0.02, 'square', 0.08); },
+  good() { tone(1046, 0.06, 'square', 0.12); tone(1568, 0.08, 'square', 0.1, 0, 0.05); },
+  fanfare() { [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.16, 'square', 0.18, 0, i * 0.09)); },
+};
+const CH = [[57, 60, 64, 67], [50, 54, 57, 60], [55, 59, 62, 66], [48, 52, 55, 59], [54, 57, 60, 64], [47, 51, 54, 57], [52, 55, 59, 62], [52, 55, 59, 64]];
+const mf = n => 440 * Math.pow(2, (n - 69) / 12);
+function startMusic() {
+  let step = 0, next = AC.currentTime + 0.1; const e = 60 / 92 / 2;
+  setInterval(() => {
+    if (!AC) return;
+    const tempo = 1 - Math.min(0.35, G.rules * 0.02);   // the music gets faster as the rulebook grows
+    while (next < AC.currentTime + 0.25) {
+      const bar = Math.floor(step / 8) % CH.length, s = step % 8, ch = CH[bar], d = next - AC.currentTime, sw = s % 2 ? e * tempo * 0.25 : 0;
+      if (s % 2 === 0) tone(mf(ch[(s / 2) % 4] - 12), e * 1.8, 'triangle', 0.5, 0, d, musBus);
+      if (s === 3 || s === 7) ch.slice(1).forEach(n => tone(mf(n + 12), e * 0.9, 'square', 0.05, 0, d + sw, musBus));
+      if (s % 2) noise(0.04, 0.12, d + sw, 7000, musBus);
+      next += e * tempo; step++;
+    }
+  }, 60);
+}
+
+// ------------------------------------------------------------- the rulebook
+const isPrime = n => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+const low = () => MSG.value.toLowerCase();
+const RULES = [
+  { text: 'You may only stand on 15 or more.', quip: 'Rule one. Standard stuff.', hint: 'Hit until your total is 15+.', check: () => pv() >= 15 },
+  { text: 'Shuffle the deck before every hand. (tap the DECK)', quip: 'I\'m not touching that deck. YOU shuffle.', hint: 'Tap the deck before you deal.', when: 'deal', check: () => G.shuffled },
+  { text: 'Every card in your hand must be soaked in spirits. (tap your cards)', quip: 'Hygiene. Very important. Hic.', hint: 'Tap each of your cards to pour spirits on it.', check: () => G.p.every(c => c.wet) },
+  { text: 'Hearts are worth 0 for the player.', quip: 'Hearts? In THIS economy?', hint: 'Hearts add nothing to YOUR total now.', info: true },
+  { text: 'Tip the dealer 1 chip every hand. (tap the TIP JAR)', quip: 'A man\'s gotta eat.', hint: 'Tap the tip jar before you stand.', check: () => G.tipped },
+  { text: 'Whoever shoots the other first wins the hand.', quip: '*places a revolver on the table* Just in case.', hint: 'That revolver is yours. Use it. Fast.', info: true },
+  { text: 'No shooting unless the dealer reaches for his gun first.', quip: 'Okay that was RUDE. New rule.', hint: 'Only shoot when his hand goes to his holster!', info: true },
+  { text: 'Your total must be a prime number.', quip: 'Math is part of gambling.', hint: 'Primes: 17 and 19 work with rule 1.', check: () => isPrime(pv()) },
+  { text: 'Spirit-soaked cards must be set on fire before you stand.', quip: 'Makes it festive.', hint: 'Tap a soaked card again to light it.', check: () => G.p.every(c => c.fire) },
+  { text: 'Open flames are forbidden at the reveal. Put the fire out in time!', quip: 'Fire code. I\'m not an animal.', hint: 'After STAND, hit the EXTINGUISHER quickly!', info: true },
+  { text: 'Say "thank you" to the dealer before you stand. (type it)', quip: 'Manners cost nothing. Tips cost one chip.', hint: 'Type "thank you" in the box.', check: () => /thank you|thanks/.test(low()) },
+  { text: 'Your message must include the dealer\'s name.', quip: 'It\'s on my name tag, genius.', hint: 'His name tag says VINNIE.', check: () => low().includes('vinnie') },
+  { text: 'Your message must include your current total.', quip: 'For the records.', hint: 'Write your hand total as a number in the message.', check: () => new RegExp('(^|\\D)' + pv() + '(\\D|$)').test(MSG.value) },
+  { text: 'It is the dealer\'s birthday. Your message must say "happy birthday".', quip: 'Today. Every day. Don\'t check.', hint: 'Add "happy birthday" to the message.', check: () => low().includes('happy birthday') },
+  { text: 'The player cannot win.', quip: 'Final rule. The house ALWAYS wins. Heh heh heh.', hint: 'Rules on paper... burn. You have a lighter.', check: () => G.bookBurned },
+];
+const active = i => G.rules > i && !(G.bookBurned && i < 15);
+
+// ------------------------------------------------------------- state
+const G = {
+  rules: store.get('rules', 1), hands: 0, violations: 0, t0: store.get('t0', 0), chips: store.get('chips', 10),
+  phase: 'title', deck: [], p: [], d: [], hole: true, shuffled: false, tipped: false, bookBurned: false,
+  reach: 0, reachAt: 0, fireQTE: null, bubble: null, hint: null, banner: null, shake: 0, flash: 0, scroll: 0,
+  flashRule: -1, flashT: 0, newRule: -1, newT: 0, misses: {}, bang: 0, end: null, burnT: 0,
+};
+window.claude?.hot?.snapshot?.(() => ({ rules: G.rules }));
+const hd = window.claude?.hot?.data; if (hd && typeof hd.rules === 'number') G.rules = hd.rules;
+const now = () => performance.now();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+const say = (s, ms = 2600) => { G.bubble = { s, t: now(), ms }; };
+const drunk = (s, ms = 5000) => { G.hint = { s, t: now(), ms }; };
+const banner = (s, col = '#fee761', ms = 1400) => { G.banner = { s, col, t: now(), ms }; };
+
+// blackjack values (hearts are worth 0 for you once rule 4 is in)
+function val(h, player = false) {
+  let t = 0, a = 0;
+  for (const c of h) { if (player && active(3) && c.s === 'h') continue; if (c.r === 1) { a++; t += 11; } else t += Math.min(10, c.r); }
+  while (t > 21 && a) { t -= 10; a--; }
+  return t;
+}
+const pv = () => val(G.p, true);
+function newDeck() { const d = []; for (const s of ['h', 'd', 'c', 's']) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; }
+function dealTo(h) { const c = G.deck.pop(); c.born = now(); c.wet = false; c.fire = false; h.push(c); SFX.card(); return c; }
+
+// ------------------------------------------------------------- input
+let zones = [], pending = null, hover = null;
+function waitFor(ids, ms) {
+  return new Promise(res => { let done = false; const fin = v => { if (done) return; done = true; if (pending && pending.fin === fin) pending = null; res(v); }; pending = { ids: new Set(ids), fin }; if (ms) setTimeout(() => fin(null), ms); });
+}
+const toL = e => { const r = C.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
+const hit = p => { for (let i = zones.length - 1; i >= 0; i--) { const z = zones[i]; if (p.x >= z.x && p.x <= z.x + z.w && p.y >= z.y && p.y <= z.y + z.h) return z; } return null; };
+let drag = null;
+C.addEventListener('pointerdown', e => {
+  audioInit(); const p = toL(e), z = hit(p);
+  if (p.x > 424 && p.y > 30) drag = { y: p.y, s: G.scroll, moved: false };
+  if (!z) return;
+  if (pending && pending.ids.has(z.id)) { pending.fin(z.id); return; }
+  if (z.fn) z.fn();
+});
+C.addEventListener('pointermove', e => {
+  const p = toL(e), z = hit(p); hover = z ? z.id : null; C.style.cursor = z ? 'pointer' : 'default';
+  if (drag && e.buttons) { G.scroll = Math.max(0, drag.s - (p.y - drag.y)); }
+});
+addEventListener('pointerup', () => { drag = null; });
+C.addEventListener('wheel', e => { G.scroll = Math.max(0, G.scroll + e.deltaY * 0.5); e.preventDefault(); }, { passive: false });
+addEventListener('keydown', e => {
+  if (document.activeElement === MSG) { if (e.key === 'Enter') MSG.blur(); return; }
+  const m = { h: 'hit', s: 'stand', ' ': 'deal', Enter: 'next' }, id = m[e.key];
+  if (id && pending && pending.ids.has(id)) { e.preventDefault(); audioInit(); pending.fin(id); }
+  else if ((e.key === ' ' || e.key === 'Enter') && pending && (pending.ids.has('next') || pending.ids.has('start'))) { e.preventDefault(); audioInit(); pending.fin(pending.ids.has('next') ? 'next' : 'start'); }
+});
+MSG.addEventListener('pointerdown', () => audioInit());
+
+// ------------------------------------------------------------- game flow
+function violate(i, extra) {
+  G.violations++; G.flashRule = i; G.flashT = now(); SFX.violate(); G.shake = 6;
+  banner('RULE ' + (i + 1) + ' VIOLATED!', '#e43b44', 1800);
+  say(extra || rnd(['Rules are rules, pal.', 'Did you even READ the rulebook?', 'Violation! Hand is mine.', 'Tsk tsk tsk.']));
+  G.misses[i] = (G.misses[i] || 0) + 1;
+  T.track('rule_violated', { rule: i + 1, rules: G.rules, times: G.misses[i] });
+  if (G.misses[i] >= 2) setTimeout(() => drunk('Psst. Rule ' + (i + 1) + '... ' + RULES[i].hint), 1200);
+  G.scroll = 0;
+}
+
+async function main() {
+  G.phase = 'title';
+  await waitFor(['start']);
+  if (!G.t0) { G.t0 = Date.now(); store.set('t0', G.t0); }
+  T.track('game_start', { rules: G.rules });
+  G.phase = 'table';
+  say(G.rules <= 1 ? 'Welcome to my table! There\'s just ONE rule. For now.' : 'Back again? The rulebook missed you.');
+  G.newRule = G.rules - 1; G.newT = now();
+  while (true) {
+    const r = await playHand();
+    if (r === 'end') { await ending(); }
+  }
+}
+
+async function playHand() {
+  G.hands++;
+  G.p = []; G.d = []; G.hole = true; G.shuffled = false; G.tipped = false; G.reach = 0; G.fireQTE = null;
+  G.phase = 'bet';
+  while (true) {
+    await waitFor(['deal']);
+    if (active(1) && !G.shuffled) { G.flashRule = 1; G.flashT = now(); SFX.violate(); say('Rule 2! Shuffle the deck first.'); G.shake = 3; G.scroll = 0; continue; }
+    break;
+  }
+  SFX.click();
+  G.phase = 'deal';
+  G.deck = newDeck();
+  dealTo(G.p); await sleep(200); dealTo(G.d); await sleep(200); dealTo(G.p); await sleep(200); dealTo(G.d); await sleep(250);
+  G.phase = 'player';
+  // rule 6: at some point he reaches for his gun
+  if (active(5) && Math.random() < 0.55) G.reachAt = now() + 2500 + Math.random() * 5000; else G.reachAt = 0;
+  while (true) {
+    const a = await waitFor(['hit', 'stand', 'gun', 'shot']);
+    if (a === 'gun') {
+      // you drew first
+      const provoked = G.reach > 0;
+      G.bang = now(); SFX.bang(); G.shake = 10; G.reachAt = 0;
+      if (!provoked && active(6)) { G.phase = 'dealer'; violate(6, 'Unprovoked! That\'s a rule 7 violation, cowboy.'); await sleep(1700); return lose(); }
+      G.reach = 0; G.phase = 'dealer';
+      say(provoked ? 'AAGH! A cork?! You got me!' : 'You... you just SHOT me?! With a CORK?!');
+      banner('YOU SHOT FIRST!', '#63c74d'); await sleep(1500);
+      return win();
+    }
+    if (a === 'shot') { // he shot first
+      G.phase = 'dealer'; G.bang = now(); SFX.bang(); G.shake = 10; G.flashRule = 5; G.flashT = now();
+      banner('HE SHOT FIRST', '#e43b44', 1600); say('Pew. Rule 6. Too slow, partner.');
+      G.misses[5] = (G.misses[5] || 0) + 1; if (G.misses[5] >= 2) setTimeout(() => drunk(RULES[5].hint), 1200);
+      await sleep(1600); return lose();
+    }
+    SFX.click();
+    if (a === 'hit') {
+      dealTo(G.p); await sleep(220);
+      if (pv() > 21) { G.phase = 'dealer'; banner('BUST', '#e43b44'); await sleep(700); G.hole = false; return lose(); }
+      continue;
+    }
+    // STAND: check every rule
+    let bad = -1;
+    for (let i = 0; i < G.rules; i++) if (active(i) && RULES[i].check && RULES[i].when !== 'deal' && i !== 14 && !RULES[i].check()) { bad = i; break; }
+    if (bad >= 0) { G.phase = 'dealer'; G.reachAt = 0; violate(bad); await sleep(1700); G.hole = false; return lose(); }
+    break;
+  }
+  G.phase = 'dealer'; G.reachAt = 0; G.reach = 0;
+  // rule 10: put out the fire before he reveals
+  if (active(9) && G.p.some(c => c.fire)) {
+    say('Ooh, is that a fire? I wouldn\'t reveal near a fire...');
+    G.fireQTE = { t: now(), ms: 2200 };
+    const r = await waitFor(['ext'], 2200);
+    G.fireQTE = null;
+    if (!r) { violate(9, 'Open flame at the reveal! Rule 10!'); await sleep(1700); G.hole = false; return lose(); }
+    SFX.hiss(); G.p.forEach(c => { c.fire = false; c.ash = true; }); banner('FIRE OUT!', '#63c74d', 900); await sleep(900);
+  }
+  G.hole = false; SFX.card(); await sleep(450);
+  while (val(G.d) < 17) { dealTo(G.d); await sleep(420); }
+  const p = pv(), d = val(G.d);
+  if (d <= 21 && d >= p) { if (d === p) { banner('PUSH', '#c0cbdc'); await sleep(1200); return; } return lose(); }
+  // rule 15: the player cannot win
+  if (active(14) && !G.bookBurned) { G.flashRule = 14; G.flashT = now(); SFX.violate(); banner('RULE 15: YOU CAN\'T WIN', '#e43b44', 1800); say('Read the book, pal. Rule 15.'); G.misses[14] = (G.misses[14] || 0) + 1; setTimeout(() => drunk(G.misses[14] >= 2 ? 'Kid! Tap the LIGHTER. Burn the RULEBOOK!' : 'Paper rules... paper burns... hic.'), 1400); await sleep(1800); return lose(); }
+  return win();
+}
+
+async function win() {
+  SFX.win(); banner('YOU WIN!', '#63c74d'); G.chips += 2; store.set('chips', G.chips);
+  T.track('hand_won', { rules: G.rules });
+  await sleep(1300);
+  if (G.bookBurned) return 'end';
+  if (G.rules < RULES.length) {
+    G.phase = 'writing';
+    say('You won? Hm. Let me just... add a little something.');
+    await sleep(900); SFX.scribble();
+    G.rules++; store.set('rules', G.rules); G.newRule = G.rules - 1; G.newT = now(); G.scroll = 0;
+    await sleep(700);
+    say(RULES[G.rules - 1].quip, 3400); SFX.ding();
+    await sleep(1600);
+  }
+}
+async function lose() {
+  SFX.lose(); if (!G.banner || now() - G.banner.t > 1200) banner('DEALER WINS', '#e43b44');
+  if (G.tipped) {} await sleep(1300);
+}
+async function burnBook() {
+  if (!active(14) || G.bookBurned) return;
+  G.bookBurned = true; G.burnT = now(); SFX.fire(); G.shake = 8;
+  say('NO! NOT THE BOOK! I wrote all of those myself!', 3500);
+  banner('THE RULEBOOK BURNS', '#feae34', 2200);
+  T.track('book_burned', {});
+}
+async function ending() {
+  const secs = Math.round((Date.now() - G.t0) / 1000);
+  G.end = { secs, hands: G.hands, violations: G.violations };
+  const best = store.get('best', 0); if (!best || secs < best) store.set('best', secs);
+  T.track('game_complete', { time_s: secs, hands: G.hands, violations: G.violations }); T.flush();
+  G.phase = 'end'; SFX.fanfare();
+  while (true) {
+    const r = await waitFor(['again', 'copy']);
+    if (r === 'copy') {
+      const s = `RIGGED: I beat the dealer and all 15 of his house rules in ${fmt(secs)} (${G.violations} rule violations). Your turn.`;
+      try { await navigator.clipboard.writeText(s); banner('COPIED!', '#63c74d'); } catch (e) { banner('COPY BLOCKED', '#e43b44'); }
+      continue;
+    }
+    break;
+  }
+  G.rules = 1; G.bookBurned = false; G.hands = 0; G.violations = 0; G.misses = {}; G.t0 = Date.now(); G.chips = 10; MSG.value = '';
+  store.set('rules', 1); store.set('t0', G.t0); store.set('chips', 10);
+  G.phase = 'table'; G.newRule = 0; G.newT = now(); say('Fresh book! Just one rule. For now.');
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+// ------------------------------------------------------------- drawing
+function rect(x, y, w, h, c) { X.fillStyle = c; X.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+function text(s, x, y, size = 10, c = '#f4f4f4', align = 'left', sh = true, bold = false) {
+  X.font = `${bold ? 700 : 400} ${size}px ${F}`; X.textAlign = align; X.textBaseline = 'top';
+  if (sh) { X.fillStyle = 'rgba(0,0,0,.85)'; X.fillText(s, Math.round(x) + 1, Math.round(y) + 1); }
+  X.fillStyle = c; X.fillText(s, Math.round(x), Math.round(y));
+}
+function wrap(s, maxW, size = 10, bold = false) {
+  X.font = `${bold ? 700 : 400} ${size}px ${F}`; const out = []; let line = '';
+  for (const w of s.split(' ')) { const t = line ? line + ' ' + w : w; if (X.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); return out;
+}
+const zone = (id, x, y, w, h, fn) => zones.push({ id, x, y, w, h, fn });
+function shade(c, k = 0.7) { const n = parseInt(c.slice(1), 16); return `rgb(${((n >> 16) * k) | 0},${(((n >> 8) & 255) * k) | 0},${((n & 255) * k) | 0})`; }
+function button(id, label, x, y, w, h, col = '#e43b44', fn, size = 12) {
+  const on = hover === id; rect(x, y + 2, w, h, 'rgba(0,0,0,.6)'); rect(x, y, w, h, on ? '#fee761' : col); rect(x + 2, y + 2, w - 4, h - 4, on ? col : shade(col));
+  text(label, x + w / 2, y + h / 2 - size / 2 - 1, size, '#fff', 'center', true, true); zone(id, x, y, w, h, fn);
+}
+const SUITPIX = { h: ['0110110', '1111111', '1111111', '0111110', '0011100', '0001000'], d: ['0001000', '0011100', '0111110', '1111111', '0111110', '0011100', '0001000'], c: ['0011100', '0011100', '1101011', '1111111', '1101011', '0001000', '0011100'], s: ['0001000', '0011100', '0111110', '1111111', '1111111', '0101010', '0011100'] };
+function suit(s, x, y, u = 1) { const c = s === 'h' || s === 'd' ? '#e43b44' : '#1a1c2c'; SUITPIX[s].forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') rect(x + i * u, y + j * u, u, u, c); }); }
+const RANK = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+function cardAt(c, x, y, down, t) {
+  rect(x + 1, y + 2, 30, 42, 'rgba(0,0,0,.4)');
+  if (down) { rect(x, y, 30, 42, '#f4f4f4'); rect(x + 2, y + 2, 26, 38, '#9e2835'); for (let j = 0; j < 9; j++) for (let i = 0; i < 6; i++) if ((i + j) % 2 === 0) rect(x + 4 + i * 4, y + 4 + j * 4, 2, 2, '#e43b44'); return; }
+  rect(x, y, 30, 42, c.ash ? '#8b8178' : c.wet ? '#d8ecf4' : '#f4f4f4');
+  const red = c.s === 'h' || c.s === 'd', zero = active(3) && c.s === 'h' && c.mine;
+  text(RANK[c.r], x + 4, y + 2, 13, zero ? '#c0cbdc' : red ? '#e43b44' : '#1a1c2c', 'left', false, true);
+  suit(c.s, x + 11, y + 22, 1);
+  if (zero) text('=0', x + 26, y + 30, 10, '#566c86', 'right', false, true);
+  if (c.wet && !c.fire) { rect(x + 3, y + 39, 3, 4, '#41a6f6'); rect(x + 20, y + 40, 2, 3, '#41a6f6'); }
+  if (c.fire) for (let i = 0; i < 4; i++) { const f = Math.sin(t / 60 + i * 2) * 3; rect(x + 3 + i * 7, y - 8 + f, 5, 10 - f, '#feae34'); rect(x + 4 + i * 7, y - 4 + f, 3, 5, '#fee761'); }
+}
+function drawHand(h, y, dealer, t) {
+  const n = h.length, x0 = 210 - (n * 34) / 2;
+  h.forEach((c, i) => {
+    const k = Math.min(1, Math.max(0, (now() - c.born) / 180)), tx = x0 + i * 34;
+    const x = 340 + (tx - 340) * k, yy = 172 + (y - 172) * k;
+    c.mine = !dealer;
+    cardAt(c, x, yy, dealer && i === 1 && G.hole, t);
+    if (!dealer && G.phase === 'player') zone('card' + i, tx, y, 30, 42, () => tapCard(c));
+  });
+}
+function tapCard(c) {
+  if (G.phase !== 'player') return;
+  if (!c.wet) {
+    if (!active(2)) { say(rnd(['Don\'t touch the cards like that.', 'Hands off, it\'s not a pet.'])); SFX.click(); return; }
+    c.wet = true; SFX.pour(); return;
+  }
+  if (!c.fire) { if (!active(8)) { say('It\'s already soaked, relax.'); SFX.click(); return; } c.fire = true; SFX.fire(); return; }
+  SFX.click();
+}
+
+function drawRoom(t) {
+  rect(0, 0, 424, 170, '#3b1424');
+  for (let y = 0; y < 170; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < 424; x += 16) rect(x + 6, y + 6, 4, 4, '#4d1a2f');
+  rect(202, 0, 16, 6, '#1a1c2c'); rect(206, 6, 8, 8, '#feae34');
+  X.fillStyle = 'rgba(254,231,97,.06)'; X.beginPath(); X.moveTo(210, 10); X.lineTo(110, 170); X.lineTo(310, 170); X.fill();
+  // the drunk at the bar (left)
+  const x = 22, y = 108, bob = Math.sin(t / 600) * 1.5;
+  rect(0, 140, 70, 30, '#2a0f1b'); rect(0, 140, 70, 3, '#733e39');
+  rect(x - 2, y + 22 + bob, 22, 26, '#3e8948'); rect(x, y + 6 + bob, 16, 16, '#e8b796'); rect(x - 2, y + 2 + bob, 20, 6, '#265c42'); rect(x + 2, y - 2 + bob, 12, 5, '#265c42');
+  rect(x + 3, y + 12 + bob, 3, 2, '#1a1c2c'); rect(x + 10, y + 12 + bob, 3, 2, '#1a1c2c'); rect(x + 7, y + 14 + bob, 3, 3, '#e43b44');
+  rect(x + 20, y + 28 + bob, 8, 10, '#feae34'); rect(x + 20, y + 28 + bob, 8, 2, '#f4f4f4');
+  zone('drunk', x - 4, y - 4, 34, 56, () => {
+    SFX.click();
+    const worst = Object.keys(G.misses).sort((a, b) => G.misses[b] - G.misses[a])[0];
+    if (worst !== undefined) drunk('Rule ' + (+worst + 1) + ', kid: ' + RULES[worst].hint);
+    else drunk(rnd(['*hic* That book used to be one page long.', 'Vinnie writes a new rule every time someone wins.', 'Never trust a man in sunglasses indoors.']));
+  });
+}
+function drawDealer(t) {
+  const x = 210 + (G.shake ? (Math.random() - 0.5) * G.shake : 0), y = 30;
+  const mad = G.bubble && /NO!|AAGH|SHOT|CORK/i.test(G.bubble.s) && now() - G.bubble.t < 2500;
+  rect(x - 40, y + 58, 80, 82, '#1a1c2c'); rect(x - 34, y + 58, 68, 82, '#9e2835');
+  X.fillStyle = '#f4f4f4'; X.beginPath(); X.moveTo(x - 12, y + 58); X.lineTo(x + 12, y + 58); X.lineTo(x, y + 84); X.fill();
+  rect(x - 8, y + 58, 16, 6, '#1a1c2c'); rect(x - 2, y + 59, 4, 4, '#e43b44');
+  rect(x + 8, y + 92, 24, 10, '#f4f4f4'); text('VINNIE', x + 20, y + 93, 8, '#1a1c2c', 'center', false, true);
+  // arms
+  const reaching = G.reach > 0;
+  rect(x - 52, y + 64, 14, 70, '#1a1c2c'); rect(x - 52, y + 130, 14, 6, '#e8b796');
+  if (reaching) { rect(x + 38, y + 64, 14, 50, '#1a1c2c'); rect(x + 44, y + 108, 14, 8, '#e8b796'); }
+  else { rect(x + 38, y + 64, 14, 70, '#1a1c2c'); rect(x + 38, y + 130, 14, 6, '#e8b796'); }
+  if (active(5)) { rect(x + 44, y + 112, 16, 18, '#5a2e1a'); rect(x + 48, y + 106, 8, 8, '#566c86'); if (reaching) rect(x + 58, y + 102, 6, 6, '#fee761'); }
+  // head
+  rect(x - 18, y + 10, 36, 44, mad ? '#f0a080' : '#e8b796');
+  rect(x - 20, y + 6, 40, 12, '#1a1c2c'); rect(x - 20, y + 16, 5, 14, '#1a1c2c'); rect(x + 15, y + 16, 5, 14, '#1a1c2c'); rect(x - 14, y + 2, 26, 6, '#1a1c2c');
+  rect(x - 16, y + 24, 32, 3, '#1a1c2c'); rect(x - 15, y + 24, 13, 9, '#1a1c2c'); rect(x + 2, y + 24, 13, 9, '#1a1c2c');
+  if (Math.floor(t / 1700) % 3 === 0) { rect(x - 12, y + 26, 3, 2, '#f4f4f4'); rect(x + 5, y + 26, 3, 2, '#f4f4f4'); }
+  rect(x - 10, y + 38, 20, 4, '#1a1c2c'); rect(x - 12, y + 40, 4, 3, '#1a1c2c'); rect(x + 8, y + 40, 4, 3, '#1a1c2c');
+  if (mad) { rect(x - 6, y + 47, 12, 2, '#5a1e2a'); rect(x - 8, y + 48, 2, 2, '#5a1e2a'); rect(x + 6, y + 48, 2, 2, '#5a1e2a'); }
+  else { rect(x - 6, y + 45, 12, 2, '#5a1e2a'); rect(x - 8, y + 43, 2, 2, '#5a1e2a'); rect(x + 6, y + 43, 2, 2, '#5a1e2a'); }
+  if (G.phase === 'writing') { rect(x - 48, y + 120, 6, 16, '#feae34'); }   // pen
+  if (G.rules >= 12) { const d = (t / 8) % 14; rect(x + 19, y + 18 + d, 2, 3, '#2ce8f5'); }
+  zone('dealer', x - 20, y, 40, 56, () => { SFX.click(); say(rnd(['Eyes on the cards, pal.', 'I\'m an honest man. With rules.', 'Read the book.', 'Something on my face?'])); });
+}
+function drawTable(t) {
+  rect(0, 166, 424, 4, '#733e39'); rect(0, 170, 424, 190, '#1d5c3a');
+  for (let y = 174; y < H; y += 6) for (let x = (y / 6) % 2 ? 3 : 0; x < 424; x += 6) rect(x, y, 1, 1, '#236b44');
+  // deck (rule 2: shuffle it)
+  const dx = 340, dy = 172;
+  for (let i = 0; i < 4; i++) cardAt(null, dx + i, dy - i, true, t);
+  if (G.shuffled) text('SHUFFLED', dx + 16, dy + 46, 10, '#fee761', 'center');
+  else if (active(1) && G.phase === 'bet' && Math.floor(t / 500) % 2) rect(dx - 3, dy - 6, 36, 2, '#fee761');
+  zone('deck', dx - 4, dy - 6, 40, 52, () => {
+    if (G.phase === 'bet' && !G.shuffled) { G.shuffled = true; for (let i = 0; i < 5; i++) setTimeout(SFX.card, i * 60); if (!active(1)) say('Shuffling? Nobody asked, but sure.'); }
+    else { SFX.click(); say('Hands off my deck!'); }
+  });
+  // spirits bottle (rule 3)
+  if (active(2)) { rect(18, 186, 14, 26, '#3e8948'); rect(21, 178, 8, 10, '#3e8948'); rect(22, 175, 6, 4, '#b86f50'); rect(20, 194, 10, 10, '#f4f4f4'); text('XX', 25, 196, 8, '#1a1c2c', 'center', false, true); }
+  // tip jar (rule 5)
+  if (active(4)) {
+    rect(366, 276, 30, 34, 'rgba(192,203,220,.35)'); rect(366, 276, 30, 3, '#c0cbdc'); rect(364, 306, 34, 4, '#8b9bb4');
+    text('TIPS', 381, 286, 10, '#f4f4f4', 'center'); if (G.tipped) { rect(374, 298, 14, 5, '#feae34'); }
+    zone('tip', 360, 270, 42, 44, () => {
+      if (G.phase !== 'player' && G.phase !== 'bet') return;
+      if (G.tipped) { say('One chip is enough. For now.'); return; }
+      if (G.chips <= 0) { G.tipped = true; G.iou = (G.iou || 0) + 1; SFX.click(); say('No chips? Fine. I\'ll take an IOU. That\'s ' + G.iou + ' you owe me.'); return; }
+      G.tipped = true; G.chips--; store.set('chips', G.chips); SFX.chip(); say(rnd(['Much obliged!', 'You\'re a gentleman.', 'Another one for the yacht fund.']));
+    });
+  }
+  // your revolver (rule 6)
+  if (active(5)) {
+    const gx = 300, gy = 300, hot = G.reach > 0;
+    rect(gx, gy, 26, 7, hot ? '#fee761' : '#566c86'); rect(gx + 2, gy + 6, 7, 10, '#8f5a3c'); rect(gx + 22, gy - 2, 3, 3, '#566c86');
+    if (G.bang && now() - G.bang < 300) rect(gx + 28, gy - 4, 10, 12, '#fee761');
+    text('GUN', gx + 13, gy + 18, 10, hot ? '#fee761' : '#8b9bb4', 'center');
+    zone('gun', gx - 6, gy - 8, 40, 40, () => { if (G.phase !== 'player') { SFX.click(); say('Put that DOWN.'); } });
+  }
+  // lighter (rule 9 gives you one; rule 15 is burned with it)
+  if (active(8) || G.bookBurned) {
+    const lx = 30, ly = 278, hot = active(14) && !G.bookBurned;
+    rect(lx, ly, 12, 20, hot && Math.floor(t / 300) % 2 ? '#feae34' : '#c0cbdc'); rect(lx + 2, ly - 4, 8, 5, '#8b9bb4');
+    text('LIGHTER', lx + 6, ly + 22, 10, hot ? '#fee761' : '#8b9bb4', 'center');
+    zone('lighter', lx - 14, ly - 8, 40, 44, () => {
+      if (active(14) && !G.bookBurned) burnBook();
+      else { SFX.fire(); say('Light your CARDS, not my table. Tap the soaked cards.'); }
+    });
+  }
+  // extinguisher (rule 10)
+  if (active(9)) {
+    const ex = 112, ey = 270, hot = !!G.fireQTE;
+    rect(ex, ey, 14, 30, hot ? (Math.floor(t / 120) % 2 ? '#e43b44' : '#fee761') : '#e43b44'); rect(ex + 4, ey - 6, 6, 6, '#1a1c2c'); rect(ex + 10, ey - 6, 10, 3, '#1a1c2c');
+    text('EXT.', ex + 7, ey + 32, 10, hot ? '#fee761' : '#8b9bb4', 'center');
+    zone('ext', ex - 10, ey - 10, 36, 54, () => { if (!G.fireQTE) { SFX.hiss(); say('Hey! Not yet!'); } });
+  }
+  if (G.p.length) text(String(pv()), 210, 306, 14, '#fee761', 'center', true, true);
+  if (!G.hole && G.d.length) text(String(val(G.d)), 210 - (G.d.length * 34) / 2 - 14, 192, 14, '#fee761', 'center', true, true);
+  text('CHIPS ' + G.chips, 414, 352 - 12, 10, '#c0cbdc', 'right');
+}
+function drawRulebook(t) {
+  const x = 424, w = 216;
+  rect(x, 0, w, H, '#2a1622'); rect(x, 0, 3, H, '#1a1c2c');
+  rect(x + 8, 6, w - 16, H - 12, G.bookBurned ? '#4a3a30' : '#f2e6c8');
+  text(G.bookBurned ? 'HOUSE RULES (ash)' : 'HOUSE RULES', x + w / 2, 12, 14, G.bookBurned ? '#8b8178' : '#5a1e2a', 'center', false, true);
+  text(G.rules + ' / ' + RULES.length, x + w / 2, 28, 10, '#8f5a3c', 'center', false);
+  X.save(); X.beginPath(); X.rect(x + 8, 42, w - 16, H - 52); X.clip();
+  let y = 46 - G.scroll;
+  const order = []; for (let i = G.rules - 1; i >= 0; i--) order.push(i);
+  let total = 0;
+  for (const i of order) {
+    const R = RULES[i], lines = wrap(R.text, w - 52, 10);
+    const h = 18 + lines.length * 12;
+    const isNew = i === G.newRule && now() - G.newT < 2500, flash = i === G.flashRule && now() - G.flashT < 1800;
+    let st = null;
+    if (R.check && !G.bookBurned) { try { st = (G.phase === 'player' || (R.when === 'deal' && G.phase === 'bet')) ? !!R.check() : null; } catch (e) { st = null; } }
+    const col = flash ? (Math.floor(t / 120) % 2 ? '#e43b44' : '#fee761') : isNew ? '#fee761' : st === false ? '#f5c0c0' : st === true ? '#c7f0d0' : '#e8dcbc';
+    rect(x + 12, y, w - 24, h - 4, col); rect(x + 12, y, 3, h - 4, st === false ? '#e43b44' : st === true ? '#3e8948' : '#b86f50');
+    text('RULE ' + (i + 1), x + 20, y + 3, 10, '#5a1e2a', 'left', false, true);
+    if (st !== null) text(st ? 'OK' : 'NO', x + w - 18, y + 3, 10, st ? '#3e8948' : '#e43b44', 'right', false, true);
+    lines.forEach((l, k) => text(l, x + 20, y + 15 + k * 12, 10, G.bookBurned ? '#8b8178' : '#1a1c2c', 'left', false));
+    if (G.bookBurned) rect(x + 16, y + h / 2, w - 32, 2, '#1a1c2c');
+    y += h; total += h;
+  }
+  X.restore();
+  G.scroll = Math.min(G.scroll, Math.max(0, total - (H - 60)));
+  if (total > H - 60) text('scroll', x + w / 2, H - 16, 10, '#8f5a3c', 'center', false);
+  if (G.bookBurned && now() - G.burnT < 2500) for (let i = 0; i < 18; i++) { const fx = x + 14 + Math.random() * (w - 28), fy = 40 + Math.random() * (H - 60); rect(fx, fy, 6, 10, Math.random() < 0.5 ? '#feae34' : '#e43b44'); }
+  zone('book', x, 0, w, H, null);
+}
+function bubble(s, x, y, bg, ink, maxW = 180) {
+  const lines = wrap(s, maxW), bw = Math.min(maxW, Math.max(...lines.map(l => X.measureText(l).width))) + 14, bh = lines.length * 12 + 8;
+  const bx = Math.max(4, Math.min(x, 420 - bw)), by = y;
+  rect(bx, by, bw, bh, '#1a1c2c'); rect(bx + 1, by + 1, bw - 2, bh - 2, bg);
+  lines.forEach((l, i) => text(l, bx + 7, by + 4 + i * 12, 10, ink, 'left', false));
+}
+
+function draw(t) {
+  zones = [];
+  X.imageSmoothingEnabled = false;
+  // gun reach timer
+  if (G.phase === 'player' && G.reachAt && now() > G.reachAt && !G.reach) { G.reach = now(); SFX.tick(); say('...', 900); }
+  if (G.reach && now() - G.reach > 900 && G.phase === 'player' && pending && pending.ids.has('shot')) { G.reach = 0; G.reachAt = 0; pending.fin('shot'); }
+  X.save();
+  if (G.shake > 0) { X.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake); G.shake = Math.max(0, G.shake - 0.4); }
+  drawRoom(t); drawDealer(t); drawTable(t);
+  drawHand(G.d, 178, true, t); drawHand(G.p, 260, false, t);
+  X.restore();
+  drawRulebook(t);
+  // fire QTE bar
+  if (G.fireQTE) { const k = 1 - Math.min(1, (now() - G.fireQTE.t) / G.fireQTE.ms); rect(110, 160, 200, 8, '#1a1c2c'); rect(111, 161, 198 * k, 6, '#e43b44'); text('PUT THE FIRE OUT!', 210, 146, 12, '#fee761', 'center', true, true); }
+  if (G.reach) text('HE\'S REACHING!', 300, 278, 12, '#e43b44', 'center', true, true);
+  // speech
+  if (G.bubble && now() - G.bubble.t < G.bubble.ms) bubble(G.bubble.s, 236, 30, '#f4f4f4', '#1a1c2c');
+  if (G.hint && now() - G.hint.t < G.hint.ms) bubble(G.hint.s, 54, 76, '#c7f0d0', '#1a3a26', 170);
+  if (G.banner && now() - G.banner.t < G.banner.ms) { const k = (now() - G.banner.t) / G.banner.ms; text(G.banner.s, 210, 226, k < 0.08 ? 30 : 24, G.banner.col, 'center', true, true); }
+  // buttons
+  const showMsg = G.phase !== 'title' && G.phase !== 'end' && active(10);
+  MSG.style.display = showMsg ? 'block' : 'none';
+  if (G.phase === 'bet') button('deal', 'DEAL', 250, 326, 110, 28, '#e43b44');
+  if (G.phase === 'player') { button('hit', 'HIT', 250, 326, 64, 28, '#3e8948'); button('stand', 'STAND', 320, 326, 80, 28, '#e43b44'); }
+  if (G.phase === 'player' && G.rules <= 1 && G.hands <= 2) text('H = hit, S = stand', 210, 312, 10, '#5f9c75', 'center', false);
+  const sl = ['SOUND', 'NO MUSIC', 'MUTED'][soundMode];
+  text(sl, 418, 4, 10, '#8b9bb4', 'right'); zone('sound', 360, 0, 62, 16, () => { soundMode = (soundMode + 1) % 3; store.set('sound', soundMode); audioInit(); applySound(); });
+  if (G.phase === 'title') drawTitle(t);
+  if (G.phase === 'end') drawEnd(t);
+}
+function drawTitle(t) {
+  rect(0, 0, W, H, 'rgba(18,10,16,.86)');
+  text('RIGGED', 320, 60 + Math.sin(t / 300) * 2, 56, '#e43b44', 'center', true, true);
+  text('blackjack against a dealer who writes a new house rule', 320, 130, 12, '#fee761', 'center');
+  text('every single time you win', 320, 146, 12, '#fee761', 'center');
+  text('Obey ALL the rules at once. 15 rules. One rulebook. Zero mercy.', 320, 172, 10, '#c0cbdc', 'center');
+  button('start', G.rules > 1 ? 'CONTINUE (' + G.rules + ' RULES)' : 'PLAY', 220, 200, 200, 36, '#e43b44', null, 14);
+  if (G.rules > 1) button('restart', 'START OVER', 260, 246, 120, 24, '#566c86', () => { G.rules = 1; G.t0 = 0; G.chips = 10; store.set('rules', 1); store.set('t0', 0); store.set('chips', 10); });
+  const best = store.get('best', 0); if (best) text('best time ' + fmt(best), 320, 290, 10, '#8b9bb4', 'center');
+}
+function drawEnd(t) {
+  rect(0, 0, W, H, 'rgba(18,10,16,.9)');
+  text('THE CASINO IS YOURS', 320, 50, 28, '#fee761', 'center', true, true);
+  text('Vinnie is rewriting the rulebook from memory in the back.', 320, 92, 10, '#c0cbdc', 'center');
+  text('time  ' + fmt(G.end.secs), 320, 122, 22, '#f4f4f4', 'center', true, true);
+  text('hands played: ' + G.end.hands + '    rules broken: ' + G.end.violations, 320, 156, 12, '#e43b44', 'center');
+  button('copy', 'COPY RESULT', 220, 190, 200, 32, '#3e8948');
+  button('again', 'PLAY AGAIN', 240, 234, 160, 28, '#e43b44');
+}
+function loop(t) { draw(t); requestAnimationFrame(loop); }
+if (location.search.includes('debug')) { const m = location.search.match(/rules=(\d+)/); if (m) G.rules = +m[1]; }
+if (location.search.includes('debug')) window.__R = { G, RULES, pv, val, MSG, press(id) { const z = zones.find(z => z.id === id); if (pending && pending.ids.has(id)) pending.fin(id); else if (z && z.fn) z.fn(); }, waiting: () => pending ? [...pending.ids] : [], zones: () => zones.map(z => z.id) };
+(document.fonts && document.fonts.load ? document.fonts.load(`10px ${F}`).catch(() => {}) : Promise.resolve()).then(() => { requestAnimationFrame(loop); main(); }, () => { requestAnimationFrame(loop); main(); });
+}
+</script>
+</body>
+</html>
